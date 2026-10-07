@@ -30,6 +30,7 @@ from src.modules.backends.ollama import OllamaBackend  # noqa: E402
 from src.modules.backends.registry import BackendRegistry  # noqa: E402
 from src.modules.observability.pricing import load_pricing  # noqa: E402
 from src.modules.providers.cliproxy.client import CliproxyClient  # noqa: E402
+from src.modules.routing.config import load_routing  # noqa: E402
 from src.modules.routing.prober import (  # noqa: E402
     ALWAYS_PROBED,
     carry_forward,
@@ -37,6 +38,28 @@ from src.modules.routing.prober import (  # noqa: E402
     probe_all,
     to_serializable,
 )
+from src.modules.routing.tiers import load_tiers  # noqa: E402
+
+
+def _curated_ids() -> set[str]:
+    """Todo id de modelo escrito a mano: cadenas de rutas y `order` de tiers.
+
+    Son los dos sitios que el prober NO genera, y por eso los únicos donde un
+    modelo retirado puede quedarse indefinidamente.
+    """
+    table = load_routing()
+    tiers = load_tiers()
+    curados = {
+        model
+        for route, chain in table.routes.items()
+        # `evaluate` queda fuera: sus ids (`vercel/…`, `openrouter/…`) nombran
+        # agregadores, no modelos de un backend que este script sondee, así que
+        # figurarían como muertos en cada barrido y la alarma se volvería ruido.
+        if route != "evaluate"
+        for model in chain
+    }
+    curados |= {model for policy in tiers.policies.values() for model in policy.order}
+    return curados
 
 
 def _cost_note(model: str, family: str) -> str:
@@ -119,11 +142,30 @@ async def main(argv: list[str]) -> int:
     out.write_text(yaml.safe_dump(payload, sort_keys=False, allow_unicode=True))
     print(f"\nMapa escrito en {out}")
 
-    drift = detect_drift(live_ids={c.id for c in cards}, mapped_ids=set(payload["models"]))
+    live_ids = {c.id for c in cards}
+    # Contra el mapa ANTERIOR, y no contra el que se acaba de escribir: `payload`
+    # sale de `cards`, así que comparar los dos daba conjuntos idénticos y la
+    # alarma decía "sin deriva" siempre, incluso el día que el roster cambió.
+    drift = detect_drift(live_ids=live_ids, mapped_ids=set(previous))
     if drift["live_unmapped"]:
         print(f"\n⚠ ALARMA DE DERIVA — vivos sin mapear: {drift['live_unmapped']}")
-    else:
-        print("\n✓ sin deriva: todos los vivos quedaron mapeados")
+    if drift["mapped_dead"]:
+        print(f"⚠ ALARMA DE DERIVA — estaban en el mapa y ya no responden: {drift['mapped_dead']}")
+
+    # Lo que de verdad rompe una petición: un id CURADO A MANO que ya no existe
+    # upstream. El mapa se regenera solo y por eso nunca lo delata, pero las
+    # cadenas de `routing.yaml` y el `order` de un tier de calidad se escriben a
+    # mano y envejecen en silencio: el gateway sigue pidiendo un modelo que el
+    # upstream rechaza con 400 hasta que alguien lee los logs.
+    #
+    # Un backend apagado en este barrido también aparece acá (sus modelos no se
+    # sondearon): es ruido honesto, y preferible a callarse un id muerto.
+    curated_dead = sorted(_curated_ids() - live_ids)
+    if curated_dead:
+        print(f"⚠ ALARMA DE DERIVA — curados a mano y muertos: {curated_dead}")
+
+    if not (drift["live_unmapped"] or drift["mapped_dead"] or curated_dead):
+        print("\n✓ sin deriva: el roster vivo, el mapa y las cadenas coinciden")
 
     await cloud.aclose()
     if local:
