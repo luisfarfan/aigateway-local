@@ -27,6 +27,7 @@ expone a terceros, hay que revisarlo.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from contextlib import asynccontextmanager
 from typing import Any
@@ -89,6 +90,15 @@ class GeminiWebBackend:
         self._psidts = secure_1psidts
         self._timeout = timeout_s
         self._client: Any = None
+        # Una llamada a la vez contra la app web. El cliente es UNO compartido, y
+        # cuando a la librería se le vence la espera de una respuesta (stream
+        # cortado por Google + 120 s consultando el historial) hace `close()` de
+        # ESE cliente: mata los streams de las otras búsquedas en curso, que se
+        # vencen a su vez y vuelven a cerrar. Medido el 2026-10-07: una búsqueda
+        # sola tarda 10 s; tres en paralelo entraron en esa cascada, ninguna
+        # recuperación funcionó y las respuestas se fueron a 200-300 s. En fila,
+        # cada una espera a la anterior pero ninguna rompe a otra.
+        self._lock = asyncio.Lock()
 
         # La librería guarda las cookies YA ROTADAS en un caché, y por defecto lo
         # pone en /tmp — que systemd-tmpfiles vacía en cada arranque. El efecto
@@ -163,6 +173,10 @@ class GeminiWebBackend:
         return client
 
     async def _generate(self, prompt: str, *, files: list[str] | None = None) -> Any:
+        async with self._lock:
+            return await self._generate_unlocked(prompt, files=files)
+
+    async def _generate_unlocked(self, prompt: str, *, files: list[str] | None = None) -> Any:
         client = await self._ensure_client()
         try:
             return await client.generate_content(prompt, files=files or [])

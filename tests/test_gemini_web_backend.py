@@ -529,3 +529,30 @@ def test_un_fallo_cualquiera_no_lleva_alcance():
     with pytest.raises(CliproxyRetryableError) as exc:
         _require_images(Respuesta(), [])
     assert exc.value.breaker_scope is None
+
+
+@pytest.mark.asyncio
+async def test_las_llamadas_a_la_app_web_van_en_fila():
+    """El cliente de la librería es uno compartido, y al vencerse una espera
+    hace `close()` de ese cliente: rompía las búsquedas que iban en paralelo y
+    armaba una cascada de timeouts (2026-10-07). Nunca dos a la vez."""
+    import asyncio
+
+    en_curso = 0
+    maximo = 0
+
+    class Cliente:
+        async def generate_content(self, prompt, files=None):
+            nonlocal en_curso, maximo
+            en_curso += 1
+            maximo = max(maximo, en_curso)
+            await asyncio.sleep(0.01)
+            en_curso -= 1
+            return prompt
+
+    backend = build()
+    backend._client = Cliente()
+    resultados = await asyncio.gather(*(backend._generate(f"p{i}") for i in range(5)))
+
+    assert resultados == [f"p{i}" for i in range(5)]
+    assert maximo == 1
