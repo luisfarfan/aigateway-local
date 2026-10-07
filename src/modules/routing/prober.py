@@ -44,6 +44,11 @@ log = structlog.get_logger(__name__)
 # repetirse a menudo, así que cada llamada tiene que ser barata.
 _CHAT = [{"role": "user", "content": "Reply with the single word: PONG"}]
 _MAX_TOKENS = 8
+# `tools` y `vision` necesitan más: un modelo con razonamiento (gpt-oss, qwen3)
+# gasta los primeros tokens pensando y con 8 nunca llega a la llamada ni al
+# color. Daba falso negativo: groq/gpt-oss-120b figuraba sin `tools` y en el
+# eval del 2026-10-07 llamó herramientas 4/4.
+_MAX_TOKENS_REASONING = 256
 
 _TOOL = [
     {
@@ -144,6 +149,7 @@ async def probe_model(
     include_expensive: frozenset[str] = frozenset(),
     previous_card: dict[str, Any] | None = None,
     chain_id: str | None = None,
+    image_only: frozenset[str] | None = None,
 ) -> ModelCard:
     """Prueba un modelo capacidad por capacidad.
 
@@ -171,7 +177,9 @@ async def probe_model(
     if ok:
         # tools: no basta con que responda; tiene que emitir el tool_call.
         try:
-            r = await backend.chat(_TOOL_PROMPT, model=model, max_tokens=_MAX_TOKENS, tools=_TOOL)
+            r = await backend.chat(
+                _TOOL_PROMPT, model=model, max_tokens=_MAX_TOKENS_REASONING, tools=_TOOL
+            )
             card.capabilities["tools"] = bool(r.tool_calls)
         except Exception as exc:  # noqa: BLE001
             card.capabilities["tools"] = False
@@ -180,7 +188,7 @@ async def probe_model(
         # vision: no basta con que responda; tiene que ACERTAR el color. Así se
         # descarta el modelo que ignora la imagen y contesta igual.
         try:
-            r = await backend.chat(_VISION, model=model, max_tokens=_MAX_TOKENS)
+            r = await backend.chat(_VISION, model=model, max_tokens=_MAX_TOKENS_REASONING)
             saw = any(w in r.text.lower() for w in _VISION_EXPECT)
             card.capabilities["vision"] = saw
             if not saw:
@@ -205,7 +213,14 @@ async def probe_model(
         if ws_err and not ws_ok:
             card.errors["websearch"] = ws_err
 
-    if "image" in include_expensive:
+    prev_image = (previous_card or {}).get("capabilities", {}).get("image")
+    if "image" in include_expensive and image_only is not None and card.id not in image_only:
+        # Fuera del filtro `--image-models`: no se prueba, se conserva lo previo.
+        # Sin esto el modelo quedaría sin la etiqueta, porque `image` cuenta como
+        # probada en este barrido y `carry_forward` ya no la hereda.
+        if prev_image is not None:
+            card.capabilities["image"] = prev_image
+    elif "image" in include_expensive:
         # No basta con que la llamada no lance: un modelo de sólo-chat responde
         # texto sin imagen y pasaría como generador (el mismo falso positivo que
         # la visión). Se exige que vuelvan bytes de imagen GENERADA.
@@ -221,7 +236,6 @@ async def probe_model(
         # lenta y se rate-limitea (429/cooldown). Un cooldown NO significa que el
         # modelo no sepa generar, así que en ese caso se conserva la etiqueta
         # previa en vez de marcarlo false y sacar al buen modelo de los tiers.
-        prev_image = (previous_card or {}).get("capabilities", {}).get("image")
         started_image = time.monotonic()
         try:
             r = await backend.image("un cuadrado rojo simple", model=model)
@@ -258,6 +272,7 @@ async def probe_all(
     *,
     include_expensive: frozenset[str] = frozenset(),
     previous: dict[str, dict[str, Any]] | None = None,
+    image_only: frozenset[str] | None = None,
 ) -> list[ModelCard]:
     """Prueba todos los modelos vivos de todos los backends.
 
@@ -292,6 +307,7 @@ async def probe_all(
                     include_expensive=include_expensive,
                     previous_card=previous.get(full_id) or previous.get(bare),
                     chain_id=full_id,
+                    image_only=image_only,
                 )
             )
     return cards

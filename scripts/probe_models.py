@@ -52,6 +52,11 @@ async def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--websearch", action="store_true", help="probar búsqueda web")
     parser.add_argument("--images", action="store_true", help="probar imagen (LENTO)")
+    parser.add_argument(
+        "--image-models",
+        default="",
+        help="con --images, sondear imagen SÓLO en estos ids (coma); el resto conserva lo previo",
+    )
     parser.add_argument("--out", default="config/capabilities.generated.yaml")
     args = parser.parse_args(argv[1:])
 
@@ -93,7 +98,13 @@ async def main(argv: list[str]) -> int:
     if out.exists():
         previous = (yaml.safe_load(out.read_text()) or {}).get("models") or {}
 
-    cards = await probe_all(registry, include_expensive=frozenset(expensive), previous=previous)
+    image_only = frozenset(m.strip() for m in args.image_models.split(",") if m.strip()) or None
+    cards = await probe_all(
+        registry,
+        include_expensive=frozenset(expensive),
+        previous=previous,
+        image_only=image_only,
+    )
 
     # Lo no sondeado hoy se hereda del mapa anterior: un barrido barato no debe
     # borrar la capacidad de imagen que fijó uno completo.

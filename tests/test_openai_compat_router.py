@@ -1408,3 +1408,29 @@ async def test_la_edicion_tiene_la_misma_politica_que_la_generacion():
     )
     assert response.status_code >= 400
     assert "no generó ninguna imagen" in response.json()["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_capabilities_publica_los_modelos_de_evaluacion_aparte():
+    """Un consumidor buscó `clef` en `/v1/models`, no lo encontró, lo probó por
+    chat y recibió `unknown provider`. Los modelos de decisión se publican en
+    `/v1/capabilities` con su endpoint, y NO en `/v1/models`."""
+    from src.modules.evaluation.registry import EvaluatorRegistry
+
+    class Ev:
+        name = "fake"
+
+    app = build_app(FakeCliproxyClient())
+    app.state.evaluators = EvaluatorRegistry(openrouter=Ev(), cloudflare=Ev())
+    body = (await call(app, "GET", "/v1/capabilities")).json()
+
+    ev = body["evaluation"]
+    assert ev["endpoint"] == "POST /v1/evaluate"
+    assert ev["chain"][0] == "typesafe-api/jev-latest"
+    assert ev["models"]["cloudflare/clef"]["available"] is True
+    assert ev["models"]["cloudflare/clef-flash"]["available"] is True
+    assert ev["models"]["typesafe-api/jev-latest"]["available"] is False  # sin key
+    assert ev["aliases"]["clef"] == "cloudflare/clef"
+
+    modelos = (await call(app, "GET", "/v1/models")).json()
+    assert not any("clef" in m["id"] or "jev" in m["id"] for m in modelos["data"])

@@ -253,8 +253,61 @@ def test_una_medicion_nueva_le_gana_a_la_heredada():
 
     previo = {"m": {"capabilities": {"image": True}, "image_latency_s": 99.0}}
     card = ModelCard(id="m", owned_by="o", family="f", hosted="cloud")
-    card.image_latency_s = 3.0   # medido en este barrido
+    card.image_latency_s = 3.0  # medido en este barrido
 
     carry_forward([card], previo, probed=ALWAYS_PROBED)
 
     assert card.image_latency_s == 3.0
+
+
+@pytest.mark.asyncio
+async def test_image_models_sondea_solo_los_filtrados_y_el_resto_conserva():
+    """`--image-models`: probar imagen en tres modelos nuevos sin pagar 38
+    generaciones, y sin que los que quedan fuera pierdan su etiqueta."""
+    from src.modules.providers.cliproxy.translate import LLMResult
+
+    llamados: list[str] = []
+
+    class ImgBackend(FakeBackend):
+        async def image(self, prompt, *, model, size=None, quality=None):
+            llamados.append(model)
+            return LLMResult(text="", model=model, images=["data:image/png;base64,AAA"])
+
+    filtro = frozenset({"gpt-image-2.5"})
+    dentro = await probe_model(
+        ImgBackend(),
+        "gpt-image-2.5",
+        owned_by="openai",
+        hosted="cloud",
+        include_expensive=frozenset({"image"}),
+        image_only=filtro,
+    )
+    fuera = await probe_model(
+        ImgBackend(),
+        "gpt-image-2",
+        owned_by="openai",
+        hosted="cloud",
+        include_expensive=frozenset({"image"}),
+        image_only=filtro,
+        previous_card={"capabilities": {"image": True}},
+    )
+
+    assert llamados == ["gpt-image-2.5"]
+    assert dentro.capabilities["image"] is True
+    assert fuera.capabilities["image"] is True  # heredado, no probado
+
+
+@pytest.mark.asyncio
+async def test_tools_y_vision_tienen_presupuesto_para_razonar():
+    """Con 8 tokens un modelo con razonamiento no llega al tool_call."""
+    vistos: list[int] = []
+
+    class Registra(FakeBackend):
+        async def chat(self, messages, *, model, max_tokens, tools=None, tool_choice=None):
+            vistos.append(max_tokens)
+            return await super().chat(messages, model=model, max_tokens=max_tokens, tools=tools)
+
+    await probe_model(Registra(tool_calls=[{"name": "ping"}]), "m", owned_by="x", hosted="cloud")
+    chat, tools, vision = vistos[:3]
+    assert chat == 8
+    assert tools >= 256 and vision >= 256

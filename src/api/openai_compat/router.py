@@ -285,6 +285,33 @@ async def capabilities(request: Request) -> Any:
             route: {"requires": cap, "endpoint": _ENDPOINT_BY_ROUTE.get(route)}
             for route, cap in sorted(ROUTE_CAPABILITY.items())
         },
+        "evaluation": _evaluation_catalog(request),
+    }
+
+
+def _evaluation_catalog(request: Request) -> dict[str, Any]:
+    """Los modelos de decisión (Jev, Clef) y a dónde se les pide.
+
+    Van aparte y NO en `/v1/models` a propósito: ese catálogo se lee como
+    "modelos para chat", y un consumidor que encontró `clef` ahí lo pidió por
+    `/v1/chat/completions` y recibió `unknown provider`. Estos sólo hablan
+    `/v1/evaluate` (o `/typesafe/v1/systemone`, para el SDK de TypeSafe).
+    """
+    from src.modules.evaluation.registry import ALIASES, EvaluatorRegistry
+
+    registry = getattr(request.app.state, "evaluators", None) or EvaluatorRegistry()
+    chain = load_routing().routes.get("evaluate", ())
+    named = dict.fromkeys([*chain, *ALIASES.values()])
+    return {
+        "endpoint": "POST /v1/evaluate",
+        "typesafe_endpoint": "POST /typesafe/v1/systemone",
+        # La cadena por defecto, en orden: lo que responde si no se pide modelo.
+        "chain": list(chain),
+        "models": {
+            model: {"available": registry.resolve(model) is not None}
+            for model in named
+        },
+        "aliases": dict(ALIASES),
     }
 
 
