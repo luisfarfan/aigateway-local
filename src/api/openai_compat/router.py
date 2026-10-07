@@ -581,6 +581,18 @@ def _usage_from_chunk(raw: bytes, state: dict[str, Any]) -> None:
         if usage := chunk.get("usage"):
             state["prompt_tokens"] = int(usage.get("prompt_tokens") or 0)
             state["completion_tokens"] = int(usage.get("completion_tokens") or 0)
+        # Lo que se va respondiendo, para la traza (`trace_content_enabled`).
+        # Barato: es concatenar strings que ya pasan por acá.
+        for choice in chunk.get("choices") or []:
+            delta = choice.get("delta") or {}
+            if isinstance(delta.get("content"), str):
+                state.setdefault("text", []).append(delta["content"])
+            for call in delta.get("tool_calls") or []:
+                calls = state.setdefault("tool_calls", {})
+                slot = calls.setdefault(call.get("index", 0), {"name": "", "arguments": ""})
+                fn = call.get("function") or {}
+                slot["name"] += fn.get("name") or ""
+                slot["arguments"] += fn.get("arguments") or ""
 
 
 async def _stream_guarded(
@@ -769,6 +781,10 @@ async def _stream_completions(
             # el turno igual consumió tokens, y deben quedar contabilizados.
             obs.prompt_tokens = state["prompt_tokens"]
             obs.completion_tokens = state["completion_tokens"]
+            obs.trace_output = {
+                "content": "".join(state.get("text", [])),
+                "tool_calls": list(state.get("tool_calls", {}).values()),
+            }
             # El intento que respondió lleva sus tokens, para que la fila de
             # `llm_attempts` cuadre con la de `llm_requests`.
             for attempt in obs.attempts:
@@ -842,6 +858,8 @@ async def chat_completions(request: Request, body: ChatCompletionRequest) -> Any
                 }
             },
         )
+
+    obs.trace_input = {"messages": body.messages, "tools": body.tools} if body.tools else body.messages
 
     if body.stream:
         return await _stream_guarded(request, body, obs, structured, websearch)
@@ -940,6 +958,7 @@ async def chat_completions(request: Request, body: ChatCompletionRequest) -> Any
 
         if structured:
             # `_structured` ya llenó la observación y devolvió el cuerpo listo.
+            obs.trace_output = _first_message(routed.value)
             return routed.value
 
         result = routed.value
@@ -949,6 +968,7 @@ async def chat_completions(request: Request, body: ChatCompletionRequest) -> Any
         obs.succeeded(model=result.model)
 
         payload = to_openai_chat_completion(result)
+        obs.trace_output = _first_message(payload)
         if routed.fell_back:
             # El fallback nunca es silencioso: quien llamó pidió un modelo y le
             # respondió otro, y tiene derecho a enterarse sin leer los logs.
@@ -1077,6 +1097,15 @@ def _image_item(data_uri: str, response_format: str, origin: Any = None) -> dict
     return item
 
 
+def _first_message(payload: Any) -> Any:
+    """El mensaje de la respuesta, para la traza. Sin él, el cuerpo entero."""
+    if isinstance(payload, dict):
+        choices = payload.get("choices") or []
+        if choices and isinstance(choices[0], dict) and "message" in choices[0]:
+            return choices[0]["message"]
+    return payload
+
+
 def _b64_of(data_uri: str) -> str:
     _, _, b64 = data_uri.partition(",")
     return b64 or data_uri
@@ -1099,6 +1128,8 @@ async def images_generations(request: Request, body: ImageRequest) -> Any:
         requested_model=body.model or (cands or ["?"])[0],
         client_id=_client_id_of(request),
     )
+    # Sólo el pedido: la imagen resultante no entra en una traza.
+    obs.trace_input = {"prompt": body.prompt, "size": body.size, "quality": body.quality}
 
     async with observe(obs):
 
@@ -1213,6 +1244,7 @@ async def images_edits(
         requested_model=model or (cands or ["?"])[0],
         client_id=_client_id_of(request),
     )
+    obs.trace_input = {"prompt": prompt, "images": len(inputs), "size": size, "quality": quality}
 
     allow_web = _allow_web_images(request)
 
@@ -1295,6 +1327,8 @@ async def embeddings(request: Request, body: EmbeddingsRequest) -> Any:
         requested_model=body.model or (cands or ["?"])[0],
         client_id=_client_id_of(request),
     )
+    # Los vectores de salida no le sirven a un eval; el texto de entrada sí.
+    obs.trace_input = texts
 
     async with observe(obs):
         if not texts:

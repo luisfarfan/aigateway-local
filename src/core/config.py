@@ -170,6 +170,14 @@ class Settings(BaseSettings):
     langfuse_otlp_endpoint: str = "http://localhost:3777/api/public/otel/v1/traces"
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
+    # Prompt y respuesta en las trazas de Langfuse, para armar evals con tráfico
+    # real. Apagado por defecto: es contenido de clientes. Se retiene 48 h
+    # (`scripts/purge_langfuse.sh`, timer `aigateway-langfuse-purge`).
+    trace_content_enabled: bool = False
+    # Proyectos que lo capturan, separados por coma. Vacío = todos.
+    trace_content_projects: str = ""
+    # Tope por campo. Un turno de agente ronda los 40K caracteres.
+    trace_content_max_chars: int = 50_000
     # Escribir el histórico en Postgres. Se apaga en tests y en cualquier
     # despliegue sin base; la petición se sirve igual.
     llm_history_enabled: bool = True

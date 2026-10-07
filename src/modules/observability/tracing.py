@@ -25,6 +25,8 @@ reemplazarlo.
 from __future__ import annotations
 
 import base64
+import json
+import re
 from contextlib import contextmanager
 from typing import Any
 
@@ -172,3 +174,51 @@ def record_attempt(span: Span, *, number: int, outcome: str, error: str | None) 
     if error:
         attributes["error"] = error[:200]
     span.add_event("guard.attempt", attributes)
+
+
+# Una imagen embebida (`data:image/png;base64,…`) puede pesar megas y no le sirve
+# a nadie en una traza: se cambia por una marca con su tamaño.
+_DATA_URI = re.compile(r"^data:([\w/+.-]+);base64,", re.IGNORECASE)
+
+
+def _sin_binarios(value: Any) -> Any:
+    if isinstance(value, str):
+        match = _DATA_URI.match(value)
+        if match:
+            kb = len(value) * 3 // 4 // 1024
+            return f"<{match.group(1)} base64, ~{kb} KB omitido>"
+        return value
+    if isinstance(value, dict):
+        return {k: _sin_binarios(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sin_binarios(v) for v in value]
+    return value
+
+
+def _serializar(value: Any, max_chars: int) -> str:
+    texto = (
+        value
+        if isinstance(value, str)
+        else json.dumps(_sin_binarios(value), ensure_ascii=False, default=str)
+    )
+    if len(texto) > max_chars:
+        texto = texto[:max_chars] + f"… [recortado: {len(texto) - max_chars} caracteres más]"
+    return texto
+
+
+def record_content(span: Span, *, input: Any, output: Any, max_chars: int) -> None:
+    """Prompt y respuesta, para poder armar evals con tráfico real.
+
+    Van tanto a la observación como a la traza: hay un solo span por petición, y
+    la lista de trazas de Langfuse muestra el input/output de la TRAZA. Se
+    retienen 48 h (`scripts/purge_langfuse.sh`): esto es para evaluar, no un
+    archivo.
+    """
+    if input is not None:
+        valor = _serializar(input, max_chars)
+        span.set_attribute("langfuse.observation.input", valor)
+        span.set_attribute("langfuse.trace.input", valor)
+    if output is not None:
+        valor = _serializar(output, max_chars)
+        span.set_attribute("langfuse.observation.output", valor)
+        span.set_attribute("langfuse.trace.output", valor)

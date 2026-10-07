@@ -2080,11 +2080,30 @@ registra un aviso y la respuesta sale igual.
 
 ### Trazas — Langfuse (`http://localhost:3778`)
 
-Una traza por petición con **metadatos**: proyecto, ruta, modelo pedido y modelo que
-respondió, tokens, costo, caché, intentos del guard como eventos y el error si lo hubo.
-**No lleva el prompt ni la respuesta**: el gateway nunca los manda (no hay atributos
-`gen_ai.prompt` / `gen_ai.completion` en `tracing.py`). Para ver qué se preguntó hay
-que mirarlo en el sistema que llamó.
+Una traza por petición: proyecto, ruta, modelo pedido y modelo que respondió, tokens,
+costo, caché, intentos del guard como eventos y el error si lo hubo.
+
+**Con `TRACE_CONTENT_ENABLED=true` lleva además el prompt y la respuesta**, para armar
+evals con tráfico real. Sólo en Langfuse, nunca en Postgres:
+
+| | Qué se guarda |
+|---|---|
+| chat (con y sin streaming) | los `messages` (y `tools` si hay) → el mensaje de respuesta, con `tool_calls` |
+| `/v1/evaluate` | `state` + `questions` → `answers` |
+| embeddings | el texto de entrada (los vectores no) |
+| imagen y edición | el prompt y los parámetros (la imagen no) |
+
+Una imagen embebida en base64 se reemplaza por una marca con su tamaño, y cada campo
+se recorta en `TRACE_CONTENT_MAX_CHARS` (50.000). `TRACE_CONTENT_PROJECTS` limita la
+captura a una lista de proyectos; vacío, a todos.
+
+**Se borra a las 48 h.** El timer `aigateway-langfuse-purge` corre
+`ops/langfuse-purge.sh` cada hora y borra todo lo de Langfuse con más de
+`LANGFUSE_RETENTION_HOURS` (48): trazas, observaciones y scores en ClickHouse, y los
+eventos crudos en MinIO (`langfuse/events/`), que son otra copia del contenido. Los
+**datasets no se tocan**: un caso que guardás a mano para evaluar se queda. El historial
+de uso y costo tampoco se pierde: está completo en Postgres (`llm_requests`). La
+retención propia de Langfuse es función de pago y en el self-hosted no está.
 
 La UI escucha sólo en `127.0.0.1` del servidor, así que desde otra máquina se abre
 con un túnel (y tiene que ser `localhost`: es la URL con la que Langfuse arma el login):

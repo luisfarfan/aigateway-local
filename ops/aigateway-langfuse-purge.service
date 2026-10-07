@@ -1,0 +1,11 @@
+# Borra de Langfuse lo que tenga más de 48 h (trazas con prompt y respuesta).
+# Lo dispara aigateway-langfuse-purge.timer. Ver ops/langfuse-purge.sh.
+[Unit]
+Description=Proxima Gateway — purga de Langfuse (retención 48 h)
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/aigateway-local
+ExecStart=%h/projects/aigateway-local/ops/langfuse-purge.sh
+TimeoutStartSec=600

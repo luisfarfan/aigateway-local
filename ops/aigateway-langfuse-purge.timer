@@ -1,0 +1,12 @@
+# Una vez por hora: con retención de 48 h, nada se queda más de 49 h. Cada
+# corrida borra sólo lo que venció desde la anterior, así que es barata.
+[Unit]
+Description=Proxima Gateway — purga de Langfuse cada hora
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

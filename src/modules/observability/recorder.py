@@ -91,6 +91,10 @@ class Observation:
     job_id: UUID | None = None
     attempts: list[AttemptRecord] = field(default_factory=list)
     meta: dict[str, Any] = field(default_factory=dict)
+    # Lo que se preguntó y lo que se respondió. Sólo llega a la traza si
+    # `trace_content_enabled` y el proyecto está habilitado; nunca a Postgres.
+    trace_input: Any = None
+    trace_output: Any = None
 
     def succeeded(self, *, model: str | None = None) -> None:
         self.outcome = "ok"
@@ -175,6 +179,13 @@ def _annotate_span(span: Any, obs: Observation, cost: Cost) -> None:
         tracing.record_attempt(
             span, number=attempt.number, outcome=attempt.outcome, error=attempt.error
         )
+    if _captura_contenido(obs.project):
+        tracing.record_content(
+            span,
+            input=obs.trace_input,
+            output=obs.trace_output,
+            max_chars=get_settings().trace_content_max_chars,
+        )
     if obs.outcome != "ok":
         tracing.record_error(
             span,
@@ -182,6 +193,22 @@ def _annotate_span(span: Any, obs: Observation, cost: Cost) -> None:
             message=obs.error_message or obs.outcome,
             retryable=obs.retryable,
         )
+
+
+def _captura_contenido(project: str) -> bool:
+    """¿Va el prompt y la respuesta a la traza de este proyecto?
+
+    Lista vacía = todos los proyectos. Un fallo leyendo la config no puede
+    tumbar la petición: se degrada a no capturar.
+    """
+    try:
+        settings = get_settings()
+    except Exception:  # noqa: BLE001
+        return False
+    if not settings.trace_content_enabled:
+        return False
+    permitidos = {p.strip() for p in settings.trace_content_projects.split(",") if p.strip()}
+    return not permitidos or project in permitidos
 
 
 def _publish_metrics(obs: Observation, cost: Cost, duration: float) -> None:

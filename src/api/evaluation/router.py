@@ -134,6 +134,7 @@ async def _run(request: Request, body: EvaluateRequest) -> dict[str, Any]:
         auth_mode="api_key",
     )
     obs.meta["questions"] = len(questions)
+    obs.trace_input = {"state": body.state, "questions": questions}
 
     async with observe(obs):
 
@@ -178,6 +179,7 @@ async def _run(request: Request, body: EvaluateRequest) -> dict[str, Any]:
         obs.completion_tokens = result.output_tokens
         obs.reported_cost = _reported_cost(result)
         obs.succeeded(model=routed.model)
+        obs.trace_output = result.answers
 
         payload: dict[str, Any] = {
             "model": result.model,
