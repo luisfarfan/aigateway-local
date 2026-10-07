@@ -2280,6 +2280,20 @@ Así un consumidor elige por programa —"dame uno con visión y websearch"— s
 nombres ni depender de que alguien leyó el README. Y como el prober regenera el mapa,
 lo que devuelve está siempre al día.
 
+**Los modelos de decisión (Jev, Clef) van aparte**, en `evaluation`, y no en
+`/v1/models`: sólo hablan `POST /v1/evaluate`, y pedirlos por chat da
+`unknown provider`.
+
+```json
+"evaluation": {
+  "endpoint": "POST /v1/evaluate",
+  "typesafe_endpoint": "POST /typesafe/v1/systemone",
+  "chain": ["typesafe-api/jev-latest", "openrouter/typesafe/jev-1.13", "cloudflare/clef"],
+  "models": {"cloudflare/clef-flash": {"available": true}, ...},
+  "aliases": {"jev": "vercel/typesafe-ai/jev", "clef": "cloudflare/clef", ...}
+}
+```
+
 En el SDK:
 
 ```python
@@ -2347,7 +2361,12 @@ nuevo) para refrescar esa capacidad:
 
 ```bash
 python scripts/probe_models.py --websearch --images   # barrido completo, manual
+# Sólo los modelos nuevos: el resto conserva su etiqueta de imagen y no gasta cuota.
+python scripts/probe_models.py --websearch --images --image-models gpt-image-2.5,gpt-image-2.5-flare
 ```
+
+`tools` y `vision` se sondean con 256 tokens de salida: con menos, un modelo con
+razonamiento (gpt-oss, qwen3) los gasta pensando y sale como que no sabe hacerlo.
 
 ## Comparar modelos (evals)
 
