@@ -1,0 +1,46 @@
+# Limites de memoria: la Legion es servidor compartido (runners de CI, QA,
+# signoz). Sin tope, un servicio puede llevar el host a swap thrashing, como
+# el cuelgue del 2026-10-04. Compose carga este archivo solo.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 50m
+    max-file: "3"
+
+services:
+  clickhouse:
+    mem_limit: 2g
+    memswap_limit: 3g
+    logging: *logging
+  langfuse-web:
+    mem_limit: 1536m
+    memswap_limit: 2g
+    logging: *logging
+  langfuse-worker:
+    mem_limit: 1g
+    memswap_limit: 1536m
+    logging: *logging
+  grafana:
+    mem_limit: 512m
+    memswap_limit: 768m
+    logging: *logging
+  prometheus:
+    mem_limit: 1g
+    memswap_limit: 1536m
+    logging: *logging
+  minio:
+    mem_limit: 512m
+    memswap_limit: 768m
+    logging: *logging
+  postgres:
+    mem_limit: 1g
+    memswap_limit: 1536m
+    logging: *logging
+  redis:
+    mem_limit: 512m
+    memswap_limit: 768m
+    logging: *logging
+  cliproxy:
+    mem_limit: 256m
+    memswap_limit: 384m
+    logging: *logging
