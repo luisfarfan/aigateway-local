@@ -5,13 +5,25 @@ models:
     family: antigravity
     hosted: cloud
     capabilities:
+      chat: false
+      embeddings: false
+      websearch: false
+    chat_latency_s: 0.35
+    image_latency_s: null
+    errors:
+      chat: '/v1/chat/completions → 429: Individual quota reached. Please upgrade
+        your subscription to increase your limits. Resets in 65h57m28s.'
+  claude-opus-5-5-high:
+    owned_by: antigravity
+    family: antigravity
+    hosted: cloud
+    capabilities:
       chat: true
       tools: false
       vision: true
       embeddings: false
       websearch: false
-      image: false
-    chat_latency_s: 1.92
+    chat_latency_s: 1.36
     image_latency_s: null
     errors: {}
   claude-sonnet-4-6:
@@ -19,16 +31,28 @@ models:
     family: antigravity
     hosted: cloud
     capabilities:
-      chat: true
-      tools: false
-      vision: false
+      chat: false
       embeddings: false
       websearch: false
-      image: false
-    chat_latency_s: 1.19
+    chat_latency_s: 0.0
     image_latency_s: null
     errors:
-      vision: 'no acertó el color: ''**Roja**'''
+      chat: "/v1/chat/completions → 429: All credentials for model claude-sonnet-4-6\
+        \ are cooling down via provider antigravity (last error: {\n  \"error\": {\n\
+        \    \"cod"
+  claude-sonnet-5-5-high:
+    owned_by: antigravity
+    family: antigravity
+    hosted: cloud
+    capabilities:
+      chat: true
+      tools: false
+      vision: true
+      embeddings: false
+      websearch: false
+    chat_latency_s: 1.05
+    image_latency_s: null
+    errors: {}
   codex-auto-review:
     owned_by: openai
     family: openai
@@ -38,9 +62,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 1.5
+      websearch: true
+    chat_latency_s: 8.51
     image_latency_s: null
     errors: {}
   gemini-3-flash:
@@ -52,9 +76,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 1.42
+      websearch: true
+    chat_latency_s: 3.1
     image_latency_s: null
     errors: {}
   gemini-3.1-flash-image:
@@ -62,19 +86,15 @@ models:
     family: antigravity
     hosted: cloud
     capabilities:
-      chat: true
-      tools: false
-      vision: false
+      chat: false
       embeddings: false
-      websearch: true
-      image: false
-    chat_latency_s: 0.95
-    image_latency_s: null
+      image: true
+      websearch: false
+    chat_latency_s: 1.81
+    image_latency_s: 8.33
     errors:
-      tools: '/v1/chat/completions → 429: You have exhausted your capacity on this
-        model. Your quota will reset after 2h45m51s.'
-      vision: '/v1/chat/completions → 429: All credentials for model gemini-3.1-flash-image
-        are cooling down via provider antigravity'
+      chat: '/v1/chat/completions → 429: You have exhausted your capacity on this
+        model. Your quota will reset after 4h33m8s.'
   gemini-3.1-flash-lite:
     owned_by: antigravity
     family: antigravity
@@ -84,9 +104,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 0.92
+      websearch: true
+    chat_latency_s: 0.8
     image_latency_s: null
     errors: {}
   gemini-3.1-pro-low:
@@ -95,12 +115,12 @@ models:
     hosted: cloud
     capabilities:
       chat: true
-      tools: false
+      tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 3.0
+      websearch: true
+    chat_latency_s: 3.08
     image_latency_s: null
     errors: {}
   gemini-3.5-flash-lite:
@@ -112,8 +132,9 @@ models:
       tools: true
       vision: true
       embeddings: false
+      image: false
       websearch: true
-    chat_latency_s: 0.65
+    chat_latency_s: 2.15
     image_latency_s: null
     errors: {}
   gemini-3.6-flash-high:
@@ -125,9 +146,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 0.83
+      websearch: true
+    chat_latency_s: 5.44
     image_latency_s: null
     errors: {}
   gemini-3.7-flash-high:
@@ -139,9 +160,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 1.23
+      websearch: true
+    chat_latency_s: 1.52
     image_latency_s: null
     errors: {}
   gemini-3.8-flash-high:
@@ -153,8 +174,9 @@ models:
       tools: true
       vision: true
       embeddings: false
+      image: false
       websearch: true
-    chat_latency_s: 1.63
+    chat_latency_s: 3.86
     image_latency_s: null
     errors: {}
   gemini-pro-agent:
@@ -163,12 +185,12 @@ models:
     hosted: cloud
     capabilities:
       chat: true
-      tools: true
+      tools: false
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 2.32
+      websearch: true
+    chat_latency_s: 5.79
     image_latency_s: null
     errors: {}
   geminiweb/nano-banana-web:
@@ -176,16 +198,15 @@ models:
     family: unknown
     hosted: cloud
     capabilities:
-      chat: true
-      tools: false
-      vision: false
+      chat: false
       embeddings: false
-    chat_latency_s: 9.11
-    image_latency_s: null
+      image: true
+      websearch: false
+    chat_latency_s: 1.25
+    image_latency_s: 19.83
     errors:
-      tools: la app web de Gemini no soporta tools ni salida estructurada; el routing
-        debe probar otro candidato
-      vision: 'no acertó el color: ''Amarillo'''
+      chat: 'la cookie de la app web de Gemini no autentica (sesión expirada o revocada):
+        correr `python scripts/gemini_web_login.py`'
   gpt-5.5:
     owned_by: openai
     family: openai
@@ -195,9 +216,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 1.64
+      websearch: true
+    chat_latency_s: 1.92
     image_latency_s: null
     errors: {}
   gpt-5.6-luna:
@@ -209,9 +230,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 1.43
+      websearch: true
+    chat_latency_s: 7.71
     image_latency_s: null
     errors: {}
   gpt-5.6-sol:
@@ -223,9 +244,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 1.31
+      websearch: true
+    chat_latency_s: 1.28
     image_latency_s: null
     errors: {}
   gpt-5.6-terra:
@@ -237,9 +258,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      websearch: true
       image: false
-    chat_latency_s: 1.45
+      websearch: true
+    chat_latency_s: 2.11
     image_latency_s: null
     errors: {}
   gpt-6-astra:
@@ -251,6 +272,7 @@ models:
       tools: true
       vision: true
       embeddings: false
+      image: false
       websearch: true
     chat_latency_s: 2.21
     image_latency_s: null
@@ -264,8 +286,9 @@ models:
       tools: true
       vision: false
       embeddings: false
+      image: false
       websearch: true
-    chat_latency_s: 1.54
+    chat_latency_s: 3.15
     image_latency_s: null
     errors:
       vision: 'no acertó el color: ''Roja'''
@@ -278,8 +301,23 @@ models:
       tools: true
       vision: true
       embeddings: false
+      image: false
       websearch: true
-    chat_latency_s: 3.79
+    chat_latency_s: 2.5
+    image_latency_s: null
+    errors: {}
+  gpt-6.1-sol:
+    owned_by: openai
+    family: openai
+    hosted: cloud
+    capabilities:
+      chat: true
+      tools: true
+      vision: true
+      embeddings: false
+      image: false
+      websearch: true
+    chat_latency_s: 3.02
     image_latency_s: null
     errors: {}
   gpt-image-1.5:
@@ -290,8 +328,8 @@ models:
       chat: false
       embeddings: false
       image: true
-    chat_latency_s: 0.0
-    image_latency_s: null
+    chat_latency_s: 0.01
+    image_latency_s: 15.41
     errors:
       chat: '/v1/chat/completions → 503: model gpt-image-1.5 is only supported on
         /v1/images/generations and /v1/images/edits'
@@ -304,10 +342,46 @@ models:
       embeddings: false
       image: true
     chat_latency_s: 0.0
-    image_latency_s: null
+    image_latency_s: 15.34
     errors:
       chat: '/v1/chat/completions → 503: model gpt-image-2 is only supported on /v1/images/generations
         and /v1/images/edits'
+  gpt-image-2.5:
+    owned_by: openai
+    family: openai
+    hosted: cloud
+    capabilities:
+      chat: false
+      embeddings: false
+    chat_latency_s: 0.0
+    image_latency_s: null
+    errors:
+      chat: '/v1/chat/completions → 503: model gpt-image-2.5 is only supported on
+        /v1/images/generations and /v1/images/edits'
+  gpt-image-2.5-flare:
+    owned_by: openai
+    family: openai
+    hosted: cloud
+    capabilities:
+      chat: false
+      embeddings: false
+    chat_latency_s: 0.0
+    image_latency_s: null
+    errors:
+      chat: '/v1/chat/completions → 503: model gpt-image-2.5-flare is only supported
+        on /v1/images/generations and /v1/images/edits'
+  gpt-image-2.5-sunburst:
+    owned_by: openai
+    family: openai
+    hosted: cloud
+    capabilities:
+      chat: false
+      embeddings: false
+    chat_latency_s: 0.0
+    image_latency_s: null
+    errors:
+      chat: '/v1/chat/completions → 503: model gpt-image-2.5-sunburst is only supported
+        on /v1/images/generations and /v1/images/edits'
   gpt-oss-120b-medium:
     owned_by: antigravity
     family: antigravity
@@ -317,252 +391,10 @@ models:
       tools: true
       vision: false
       embeddings: false
+      image: false
       websearch: false
-      image: false
-    chat_latency_s: 1.55
+    chat_latency_s: 0.85
     image_latency_s: null
     errors:
-      vision: 'no acertó el color: ''Desconocido'''
-  ollama/bge-m3:latest:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: false
-      embeddings: true
-      image: false
-    chat_latency_s: 0.09
-    image_latency_s: null
-    errors:
-      chat: 'ollama/v1/chat/completions → 400: "bge-m3:latest" does not support chat'
-  ollama/deepseek-coder:6.7b:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 9.71
-    image_latency_s: null
-    errors:
-      tools: 'ollama/v1/chat/completions → 400: registry.ollama.ai/library/deepseek-coder:6.7b
-        does not support tools'
-      vision: 'no acertó el color: ''Lo siento, pero como asistent'''
-  ollama/deepseek-coder:latest:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 3.15
-    image_latency_s: null
-    errors:
-      tools: 'ollama/v1/chat/completions → 400: registry.ollama.ai/library/deepseek-coder:latest
-        does not support tools'
-      vision: 'no acertó el color: ''Lo siento, pero no se proporcion'''
-  ollama/gemma:7b:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 11.45
-    image_latency_s: null
-    errors:
-      tools: 'ollama/v1/chat/completions → 400: registry.ollama.ai/library/gemma:7b
-        does not support tools'
-      vision: 'no acertó el color: ''Azul.\n\nLa imagen es de un'''
-  ollama/glm-4.7-flash:latest:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: false
-      embeddings: false
-      websearch: false
-      image: false
-    chat_latency_s: 1.79
-    image_latency_s: null
-    errors:
-      chat: 'ollama/v1/chat/completions → 500: model requires more system memory (14.1
-        GiB) than is available (13.4 GiB)'
-      embeddings: 'ollama/v1/embeddings → 500: model requires more system memory (14.1
-        GiB) than is available (13.8 GiB)'
-  ollama/llama3.1:latest:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 12.23
-    image_latency_s: null
-    errors:
-      vision: 'no acertó el color: ''No puedo ver la imagen que subiste'''
-  ollama/llama3:latest:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 6.63
-    image_latency_s: null
-    errors:
-      tools: 'ollama/v1/chat/completions → 400: registry.ollama.ai/library/llama3:latest
-        does not support tools'
-      vision: 'no acertó el color: ''Azul'''
-  ollama/mistral:latest:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 8.62
-    image_latency_s: null
-    errors:
-      vision: 'no acertó el color: '' The provided image appears to be a mon'''
-  ollama/nomic-embed-text:latest:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: false
-      embeddings: true
-      image: false
-    chat_latency_s: 0.01
-    image_latency_s: null
-    errors:
-      chat: 'ollama/v1/chat/completions → 400: "nomic-embed-text:latest" does not
-        support chat'
-  ollama/phi3:mini:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 10.71
-    image_latency_s: null
-    errors:
-      tools: 'ollama/v1/chat/completions → 400: registry.ollama.ai/library/phi3:mini
-        does not support tools'
-      vision: 'no acertó el color: ''Azul'''
-  ollama/qwen2.5-coder:7b:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 8.67
-    image_latency_s: null
-    errors:
-      vision: 'no acertó el color: ''Negro.'''
-  ollama/qwen2.5-coder:latest:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: true
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 5.68
-    image_latency_s: null
-    errors: {}
-  ollama/qwen2.5:3b:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 12.14
-    image_latency_s: null
-    errors:
-      vision: 'no acertó el color: ''Verde'''
-  ollama/qwen2.5:7b:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 5.51
-    image_latency_s: null
-    errors:
-      vision: 'no acertó el color: ''Verde'''
-  ollama/qwen2.5:latest:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: true
-      tools: false
-      vision: false
-      embeddings: true
-      websearch: false
-      image: false
-    chat_latency_s: 6.59
-    image_latency_s: null
-    errors:
-      vision: 'no acertó el color: ''No puedo ver la imagen que mencion'''
-  ollama/qwen3-embedding:0.6b:
-    owned_by: ollama
-    family: local
-    hosted: local
-    capabilities:
-      chat: false
-      embeddings: true
-      image: false
-    chat_latency_s: 0.06
-    image_latency_s: null
-    errors:
-      chat: 'ollama/v1/chat/completions → 400: "qwen3-embedding:0.6b" does not support
-        chat'
+      vision: 'no acertó el color: ''Lo siento, pero no puedo ver imágenes. Si me
+        describes breve'''

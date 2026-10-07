@@ -12,8 +12,11 @@ version: 1
 routes:
   chat:
     - gemini-3-flash
-    - gpt-5.4-mini
-    - claude-sonnet-4-6
+    - gpt-5.6-sol
+    # Sonnet 4.6 lo retiró antigravity: CLIProxyAPI v7 respondía 200 con el
+    # texto "no longer available" y 0 tokens, y el cliente lo recibía como
+    # respuesta. v8 lo devuelve como error.
+    - claude-sonnet-5-5-high
     # Último recurso: corre en la GPU de esta máquina. Más lento y más limitado,
     # pero no depende de cuota ni de internet. Cuando se agota todo lo cloud,
     # esto sigue respondiendo.
@@ -30,10 +33,10 @@ routes:
     # Codex queda de segundo: sigue buscando bien, sólo que no siempre se puede
     # saber de dónde sacó lo que dice.
     - gemini-3-flash
-    - gpt-5.4-mini
+    - gpt-5.6-sol
   structured:
     - gemini-3-flash
-    - gpt-5.4-mini
+    - gpt-5.6-sol
     - ollama/qwen2.5:7b
   # Texto -> imagen. El orden gasta primero lo gratis y deja lo medido al final,
   # que es al revés que en `image_edit`, y a propósito: acá NO hay una foto de

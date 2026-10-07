@@ -134,7 +134,7 @@ services:
   # redirect_uri es http://localhost:<puerto>/callback y el forwarder redirige a
   # 127.0.0.1:8317. Hay que tunelizar por SSH — ver docs/CLIPROXY-AUTH.md.
   cliproxy:
-    image: eceasy/cli-proxy-api@sha256:c6fef08792488785b380fa776bcaf872e0c60a3f74fcb77effcfab74362ad70d  # v7.2.143 (upstream 4b5f1ea)
+    image: eceasy/cli-proxy-api@sha256:3badde1bcc2eab6bec729fca20e9953981574e34c0389bd5c810b20f955bf0b8  # v8.0.17 (upstream 57bde35)
     container_name: agl_cliproxy
     restart: unless-stopped
     ports:
