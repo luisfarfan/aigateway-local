@@ -54,6 +54,14 @@ models:
   gemini-3.1-pro-low: {input: 1.25, output: 10.00}
   claude-sonnet-4-6: {input: 3.00, output: 15.00}
   claude-opus-4-6: {input: 15.00, output: 75.00}
+  # Planes gratis por API key oficial (Groq, Mistral Experiment). Cero real, no
+  # de referencia: se les pide como `groq/…` y `mistral/…`, no con `paid/`.
+  groq/gpt-oss-120b: {input: 0, output: 0}
+  groq/gpt-oss-20b: {input: 0, output: 0}
+  groq/qwen3.8-27b: {input: 0, output: 0}
+  mistral/ministral-14b: {input: 0, output: 0}
+  mistral/ministral-8b: {input: 0, output: 0}
+  mistral/nemo: {input: 0, output: 0}
   # Respaldo: Vercel informa el costo real en cada respuesta y ese gana (ver
   # `Observation.reported_cost`). Esto sólo se usa si algún día no lo manda.
   # Jev cobra sólo la entrada.

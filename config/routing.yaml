@@ -17,6 +17,10 @@ routes:
     # texto "no longer available" y 0 tokens, y el cliente lo recibía como
     # respuesta. v8 lo devuelve como error.
     - claude-sonnet-5-5-high
+    # Groq gratis por API oficial: no depende de las cuentas OAuth de Google ni
+    # de OpenAI. 1.000 req/día y 8.000 tokens/min por modelo, así que un request
+    # grande no entra y cae al siguiente — de ahí que vaya al final.
+    - groq/gpt-oss-120b
     # Último recurso: corre en la GPU de esta máquina. Más lento y más limitado,
     # pero no depende de cuota ni de internet. Cuando se agota todo lo cloud,
     # esto sigue respondiendo.
@@ -37,6 +41,10 @@ routes:
   structured:
     - gemini-3-flash
     - gpt-5.6-sol
+    - groq/gpt-oss-120b
+    # Mistral gratis sólo da los modelos chicos. Extrae y clasifica bien, falla
+    # en aritmética (eval 2026-10-07): sirve acá, no en `chat`.
+    - mistral/ministral-14b
     - ollama/qwen2.5:7b
   # Texto -> imagen. El orden gasta primero lo gratis y deja lo medido al final,
   # que es al revés que en `image_edit`, y a propósito: acá NO hay una foto de

@@ -7,12 +7,12 @@ models:
     capabilities:
       chat: false
       embeddings: false
-      websearch: false
-    chat_latency_s: 0.35
+    chat_latency_s: 0.01
     image_latency_s: null
     errors:
-      chat: '/v1/chat/completions → 429: Individual quota reached. Please upgrade
-        your subscription to increase your limits. Resets in 65h57m28s.'
+      chat: "/v1/chat/completions → 429: All credentials for model claude-opus-4-6-thinking\
+        \ are cooling down via provider antigravity (last error: {\n  \"error\": {\n\
+        \ "
   claude-opus-5-5-high:
     owned_by: antigravity
     family: antigravity
@@ -23,9 +23,11 @@ models:
       vision: true
       embeddings: false
       websearch: false
-    chat_latency_s: 1.36
+    chat_latency_s: 1.1
     image_latency_s: null
-    errors: {}
+    errors:
+      websearch: No hay ruta de websearch conocida para el modelo 'claude-opus-5-5-high'
+        (antigravity)
   claude-sonnet-4-6:
     owned_by: antigravity
     family: antigravity
@@ -33,7 +35,6 @@ models:
     capabilities:
       chat: false
       embeddings: false
-      websearch: false
     chat_latency_s: 0.0
     image_latency_s: null
     errors:
@@ -50,9 +51,11 @@ models:
       vision: true
       embeddings: false
       websearch: false
-    chat_latency_s: 1.05
+    chat_latency_s: 1.15
     image_latency_s: null
-    errors: {}
+    errors:
+      websearch: No hay ruta de websearch conocida para el modelo 'claude-sonnet-5-5-high'
+        (antigravity)
   codex-auto-review:
     owned_by: openai
     family: openai
@@ -62,9 +65,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 8.51
+      image: false
+    chat_latency_s: 3.9
     image_latency_s: null
     errors: {}
   gemini-3-flash:
@@ -76,9 +79,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 3.1
+      image: false
+    chat_latency_s: 3.94
     image_latency_s: null
     errors: {}
   gemini-3.1-flash-image:
@@ -89,12 +92,12 @@ models:
       chat: false
       embeddings: false
       image: true
-      websearch: false
-    chat_latency_s: 1.81
+    chat_latency_s: 0.0
     image_latency_s: 8.33
     errors:
-      chat: '/v1/chat/completions → 429: You have exhausted your capacity on this
-        model. Your quota will reset after 4h33m8s.'
+      chat: "/v1/chat/completions → 429: All credentials for model gemini-3.1-flash-image\
+        \ are cooling down via provider antigravity (last error: {\n  \"error\": {\n\
+        \   "
   gemini-3.1-flash-lite:
     owned_by: antigravity
     family: antigravity
@@ -104,9 +107,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 0.8
+      image: false
+    chat_latency_s: 1.14
     image_latency_s: null
     errors: {}
   gemini-3.1-pro-low:
@@ -118,9 +121,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 3.08
+      image: false
+    chat_latency_s: 3.04
     image_latency_s: null
     errors: {}
   gemini-3.5-flash-lite:
@@ -132,9 +135,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 2.15
+      image: false
+    chat_latency_s: 1.16
     image_latency_s: null
     errors: {}
   gemini-3.6-flash-high:
@@ -146,9 +149,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 5.44
+      image: false
+    chat_latency_s: 13.91
     image_latency_s: null
     errors: {}
   gemini-3.7-flash-high:
@@ -160,9 +163,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 1.52
+      image: false
+    chat_latency_s: 2.47
     image_latency_s: null
     errors: {}
   gemini-3.8-flash-high:
@@ -174,9 +177,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 3.86
+      image: false
+    chat_latency_s: 3.78
     image_latency_s: null
     errors: {}
   gemini-pro-agent:
@@ -188,9 +191,9 @@ models:
       tools: false
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 5.79
+      image: false
+    chat_latency_s: 3.9
     image_latency_s: null
     errors: {}
   geminiweb/nano-banana-web:
@@ -198,15 +201,19 @@ models:
     family: unknown
     hosted: cloud
     capabilities:
-      chat: false
+      chat: true
+      tools: false
+      vision: false
       embeddings: false
-      image: true
       websearch: false
-    chat_latency_s: 1.25
+      image: true
+    chat_latency_s: 259.68
     image_latency_s: 19.83
     errors:
-      chat: 'la cookie de la app web de Gemini no autentica (sesión expirada o revocada):
-        correr `python scripts/gemini_web_login.py`'
+      tools: la app web de Gemini no soporta tools ni salida estructurada; el routing
+        debe probar otro candidato
+      vision: 'no acertó el color: ''No puedo ayudarte porque soy un modelo de lenguaje
+        que no ti'''
   gpt-5.5:
     owned_by: openai
     family: openai
@@ -216,9 +223,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 1.92
+      image: false
+    chat_latency_s: 1.38
     image_latency_s: null
     errors: {}
   gpt-5.6-luna:
@@ -230,9 +237,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 7.71
+      image: false
+    chat_latency_s: 1.56
     image_latency_s: null
     errors: {}
   gpt-5.6-sol:
@@ -244,9 +251,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 1.28
+      image: false
+    chat_latency_s: 1.44
     image_latency_s: null
     errors: {}
   gpt-5.6-terra:
@@ -258,9 +265,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 2.11
+      image: false
+    chat_latency_s: 2.58
     image_latency_s: null
     errors: {}
   gpt-6-astra:
@@ -272,9 +279,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 2.21
+      image: false
+    chat_latency_s: 4.24
     image_latency_s: null
     errors: {}
   gpt-6-luna:
@@ -286,9 +293,9 @@ models:
       tools: true
       vision: false
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 3.15
+      image: false
+    chat_latency_s: 1.27
     image_latency_s: null
     errors:
       vision: 'no acertó el color: ''Roja'''
@@ -301,9 +308,9 @@ models:
       tools: true
       vision: true
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 2.5
+      image: false
+    chat_latency_s: 2.1
     image_latency_s: null
     errors: {}
   gpt-6.1-sol:
@@ -313,13 +320,14 @@ models:
     capabilities:
       chat: true
       tools: true
-      vision: true
+      vision: false
       embeddings: false
-      image: false
       websearch: true
-    chat_latency_s: 3.02
+      image: false
+    chat_latency_s: 2.2
     image_latency_s: null
-    errors: {}
+    errors:
+      vision: 'no acertó el color: ''Roja.'''
   gpt-image-1.5:
     owned_by: openai
     family: openai
@@ -328,7 +336,7 @@ models:
       chat: false
       embeddings: false
       image: true
-    chat_latency_s: 0.01
+    chat_latency_s: 0.0
     image_latency_s: 15.41
     errors:
       chat: '/v1/chat/completions → 503: model gpt-image-1.5 is only supported on
@@ -391,10 +399,110 @@ models:
       tools: true
       vision: false
       embeddings: false
-      image: false
       websearch: false
-    chat_latency_s: 0.85
+      image: false
+    chat_latency_s: 1.24
     image_latency_s: null
     errors:
-      vision: 'no acertó el color: ''Lo siento, pero no puedo ver imágenes. Si me
-        describes breve'''
+      vision: 'no acertó el color: ''Desconocido'''
+      websearch: No hay ruta de websearch conocida para el modelo 'gpt-oss-120b-medium'
+        (antigravity)
+  groq/gpt-oss-120b:
+    owned_by: groq
+    family: unknown
+    hosted: cloud
+    capabilities:
+      chat: true
+      tools: false
+      vision: false
+      embeddings: false
+      websearch: false
+    chat_latency_s: 0.66
+    image_latency_s: null
+    errors:
+      vision: '/v1/chat/completions → 400: messages[0].content must be a string'
+      websearch: No hay ruta de websearch conocida para el modelo 'groq/gpt-oss-120b'
+        (antigravity)
+  groq/gpt-oss-20b:
+    owned_by: groq
+    family: unknown
+    hosted: cloud
+    capabilities:
+      chat: true
+      tools: false
+      vision: false
+      embeddings: false
+      websearch: false
+    chat_latency_s: 0.34
+    image_latency_s: null
+    errors:
+      vision: '/v1/chat/completions → 400: messages[0].content must be a string'
+      websearch: No hay ruta de websearch conocida para el modelo 'groq/gpt-oss-20b'
+        (antigravity)
+  groq/qwen3.8-27b:
+    owned_by: groq
+    family: unknown
+    hosted: cloud
+    capabilities:
+      chat: true
+      tools: false
+      vision: false
+      embeddings: false
+      websearch: false
+    chat_latency_s: 0.46
+    image_latency_s: null
+    errors:
+      tools: '/v1/chat/completions → 400: Failed to call a function. Please adjust
+        your prompt. See ''failed_generation'' for more details.'
+      vision: '/v1/chat/completions → 400: Image must have at least 32 pixels in each
+        dimension'
+      websearch: No hay ruta de websearch conocida para el modelo 'groq/qwen3.8-27b'
+        (unknown)
+  mistral/magistral-medium:
+    owned_by: mistral
+    family: unknown
+    hosted: cloud
+    capabilities:
+      chat: false
+      embeddings: false
+    chat_latency_s: 1.79
+    image_latency_s: null
+    errors:
+      chat: /v1/chat/completions → 429
+  mistral/ministral-8b:
+    owned_by: mistral
+    family: unknown
+    hosted: cloud
+    capabilities:
+      chat: true
+      tools: true
+      vision: true
+      embeddings: false
+      websearch: false
+    chat_latency_s: 0.61
+    image_latency_s: null
+    errors:
+      websearch: No hay ruta de websearch conocida para el modelo 'mistral/ministral-8b'
+        (unknown)
+  mistral/mistral-medium:
+    owned_by: mistral
+    family: unknown
+    hosted: cloud
+    capabilities:
+      chat: false
+      embeddings: false
+    chat_latency_s: 0.65
+    image_latency_s: null
+    errors:
+      chat: /v1/chat/completions → 429
+  mistral/mistral-small:
+    owned_by: mistral
+    family: unknown
+    hosted: cloud
+    capabilities:
+      chat: false
+      embeddings: false
+    chat_latency_s: 0.74
+    image_latency_s: null
+    errors:
+      chat: /v1/chat/completions → 429
