@@ -3,10 +3,40 @@
 > Para F0: grabar fixtures de respuestas reales por proveedor.
 > El servicio vive en `docker-compose.yml` como `cliproxy`.
 
+## Estado actual (v8.0.17, desde 2026-10-07)
+
+- **Panel:** `http://192.168.1.12:8417/management.html`, con el `secret-key` de
+  `docker/cliproxy/config.yaml`. Ver el panel no necesita túnel (8417 está en la
+  LAN); **completar un OAuth sí** (ver abajo). Con v7 el panel no entraba: la página
+  que sirve upstream exige la Management API v8.
+- **El config va montado `:ro`.** v8 intenta reescribirlo (hashea el `secret-key`,
+  borra comentarios) y arranca igual sin poder hacerlo. Así la key sigue en claro
+  y este archivo sigue siendo válido.
+- **`/v0/management/*` está deprecated pero responde**: `import_codex_auth.py`
+  sigue andando.
+- **Login por CLI, sin panel**, cuando el panel no sirve:
+
+  ```bash
+  docker compose exec -T cliproxy /CLIProxyAPI/CLIProxyAPI -antigravity-login -no-browser -config /CLIProxyAPI/config.yaml
+  ```
+
+  Imprime la URL de Google y espera el callback ~5 minutos. Con el túnel de
+  51121 abierto entra solo; sin túnel, se pega la URL a la que el navegador
+  falló al volver. La sugerencia de túnel que imprime el binario
+  (`root@<ip pública>`, 51121 a 51121) **está mal**: el contenedor publica en
+  51221 → `ssh -N -L 51121:127.0.0.1:51221 lucho@192.168.1.12`.
+- **Deshabilitar una credencial sin borrarla:**
+  `PATCH /v0/management/auth-files/status` con `{"name": "<archivo>.json", "disabled": true}`.
+  Así quedó Muse (Meta) hasta que haya plan pago.
+- **Proveedores por API key** (Groq, Mistral) van en `openai-compatibility` del
+  config y recargan en caliente al guardar. Editar el archivo **sin cambiarle el
+  inodo** (escribirlo en el lugar, no `sed -i`): es un bind mount de archivo y el
+  contenedor seguiría viendo el viejo.
+
 ## Por qué hace falta un túnel SSH
 
 El login OAuth **no se puede completar apuntando el navegador a la IP de la LAN**.
-Verificado en el código del binario (v7.2.143):
+Verificado en el código del binario (v7.2.143; los puertos y el redirect siguen igual en v8):
 
 1. El `redirect_uri` que se le manda al proveedor es `http://localhost:<puerto>/callback`,
    con el puerto fijo por proveedor. Es el único valor que Google/Anthropic/OpenAI

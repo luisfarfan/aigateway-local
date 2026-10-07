@@ -1737,23 +1737,51 @@ algo que otro modelo podría resolver, se prueba el siguiente.
 routes:
   chat:
     - gemini-3-flash
-    - gpt-5.4-mini
-    - claude-sonnet-4-6
+    - gpt-5.6-sol
+    - claude-sonnet-5-5-high
+    - groq/gpt-oss-120b      # gratis por API oficial; no depende de cuentas OAuth
     - ollama/qwen2.5:7b      # último recurso: GPU local, sin cuota ni internet
   websearch:
     - gemini-3-flash         # primero por las FUENTES: devuelve grounding consistente
-    - gpt-5.4-mini
+    - gpt-5.6-sol
   structured:
     - gemini-3-flash
-    - gpt-5.4-mini
+    - gpt-5.6-sol
+    - groq/gpt-oss-120b
+    - mistral/ministral-14b  # extrae y clasifica bien; falla en aritmética
     - ollama/qwen2.5:7b
   image:
     - gemini-3.1-flash-image
+    - geminiweb/nano-banana-web
     - gpt-image-2
   embeddings:
     - ollama/bge-m3            # sólo local: CLIProxyAPI no expone embeddings
     - ollama/qwen3-embedding:0.6b
+  evaluate:                    # ver «Evaluación (Jev)»
+    - typesafe-api/jev-latest
+    - openrouter/typesafe/jev-1.13
+    - cloudflare/clef
 ```
+
+#### Proveedores gratis por API oficial (Groq, Mistral)
+
+Cargados en CLIProxyAPI como `openai-compatibility` (en `docker/cliproxy/config.yaml`,
+que no se versiona) y pedidos con prefijo, `groq/…` y `mistral/…`, para no chocar con
+ids iguales de antigravity. Entran **al final** de las cadenas por sus topes:
+
+| | Modelos | Tope del plan gratis |
+|---|---|---|
+| Groq | `groq/gpt-oss-120b`, `groq/gpt-oss-20b`, `groq/qwen3.8-27b` | 1.000 req/día y **8.000 tokens/min** por modelo |
+| Mistral (Experiment) | `mistral/ministral-14b`, `mistral/ministral-8b`, `mistral/nemo` | 30–188 req/min; medium, small y magistral tienen tope **0** |
+
+Con 8.000 tokens/min, un request de agente grande no entra en Groq y cae al siguiente:
+sirven de desborde y para requests chicos, no para cargas tipo `proxima-qa`. El tier
+`fast` los pone primero solo, porque ordena por latencia (0,4–0,6 s medidos).
+
+Eval del 2026-10-07 (12 casos: JSON, tool calling, clasificación, cuentas): los tres de
+Groq 12/12, igual que `gemini-3-flash` y `gpt-5.6-sol`; los de Mistral 10–11/12, todos
+los fallos en aritmética. Precio 0 en `pricing.yaml`. **El plan gratis de Mistral puede
+usar lo que se le manda para entrenar**: no mandarle datos de clientes sin revisarlo.
 
 Si el cliente nombra un modelo, ese va **primero** y la cadena queda detrás como red.
 El fallback **nunca es silencioso**:
@@ -2052,8 +2080,18 @@ registra un aviso y la respuesta sale igual.
 
 ### Trazas — Langfuse (`http://localhost:3778`)
 
-Una traza por petición, con prompt, respuesta, tokens, costo, modelo que respondió y
-los intentos del guard como eventos.
+Una traza por petición con **metadatos**: proyecto, ruta, modelo pedido y modelo que
+respondió, tokens, costo, caché, intentos del guard como eventos y el error si lo hubo.
+**No lleva el prompt ni la respuesta**: el gateway nunca los manda (no hay atributos
+`gen_ai.prompt` / `gen_ai.completion` en `tracing.py`). Para ver qué se preguntó hay
+que mirarlo en el sistema que llamó.
+
+La UI escucha sólo en `127.0.0.1` del servidor, así que desde otra máquina se abre
+con un túnel (y tiene que ser `localhost`: es la URL con la que Langfuse arma el login):
+
+```bash
+ssh -N -L 3778:127.0.0.1:3778 lucho@192.168.1.12   # luego http://localhost:3778
+```
 
 Instrumentado con **OpenTelemetry y convención GenAI**, no con el SDK de Langfuse: el
 mismo span sirve para Phoenix o Tempo cambiando un endpoint. Langfuse los clasifica
@@ -2323,7 +2361,7 @@ Lo que conviene saber antes de apuntarlo aquí:
 
 **1. Nombra el modelo y usa `X-Proxima-No-Fallback`.** La cadena de `chat` está
 ordenada rápido/barato primero (`gemini-3-flash`), así que **el fallback no preserva
-capacidad**: si pides `claude-sonnet-4-6` —el modelo más potente de la cadena— y no
+capacidad**: si pides `claude-sonnet-5-5-high` —el modelo más potente de la cadena— y no
 está disponible, caes a `gemini-3-flash`, que es el #1 genérico. No hay un modelo más
 potente al que caer: claude ya es el techo. Para un agente eso es peor que fallar —
 recibe respuestas de un modelo más débil que no sostiene el bucle.
