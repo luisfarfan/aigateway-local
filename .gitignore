@@ -52,3 +52,6 @@ logs/
 
 # CLIProxyAPI — lleva secret-key y api-keys en claro (el binario no interpola env)
 docker/cliproxy/config.yaml
+
+# Estado local de Serena (índice y memorias del agente)
+.serena/
