@@ -118,14 +118,22 @@ routes:
   # por dos agregadores: si uno falla, se queda sin saldo o su key deja de
   # servir, responde el otro.
   #
-  # Vercel primero SÓLO porque es gratis hasta el 2026-09-25. Medido el
-  # 2026-09-23 (10 llamadas por lado, dos rondas): latencias parecidas, con
-  # OpenRouter igual o algo mejor (mediana 0.36 vs 0.62 s en la primera ronda;
-  # mínimo 0.30 vs 0.40 s). Mismo precio después de la promoción, así que
-  # pasado el 25 conviene volver a medir y poner primero al más rápido.
+  # Vercel salió de la cadena: desde el 2026-09-27 (fin de la promoción) todas
+  # sus llamadas eran `no_credential` y cada evaluación gastaba un intento en
+  # descubrirlo. Si se recarga, vuelve con ENABLE_BACKEND_VERCEL=true.
+  #
+  # TypeSafe directo primero: es el dueño del modelo, sin margen de agregador.
+  # Sin TYPESAFE_API_KEY no hay backend y se saltea al instante
+  # (`unsupported_capability` está en `fallback_on`).
+  #
+  # Clef al final, y a propósito: tiene la misma FORMA que Jev pero no es Jev.
+  # Otra calibración, así que un umbral afinado contra Jev no vale acá. Es la
+  # última red para que la ruta no caiga, y la respuesta lo avisa en
+  # `proxima.served_by`. Clef-flash queda disponible pidiéndolo por nombre.
   evaluate:
-    - vercel/typesafe-ai/jev
+    - typesafe-api/jev-latest
     - openrouter/typesafe/jev-1.13
+    - cloudflare/clef
 
 # Qué fallos justifican probar otro modelo.
 #

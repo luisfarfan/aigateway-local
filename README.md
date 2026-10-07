@@ -18,7 +18,7 @@ Think of it as a self-hosted OpenRouter: a unified API for LLMs, TTS, STT, image
 | 🎚️ **Routing por intención** | `fast`, `cheap`, `smart` — política sobre el mapa de capacidades, no una lista |
 | 💸 **Costo por proyecto** | quién gastó, cuánto, y si se pagó de verdad o fue suscripción |
 | 🖼️ **Imagen y edición** | generar desde texto, o recontextualizar una foto de producto |
-| 🧠 **Evaluación (Jev)** | estado + preguntas tipadas → probabilidades; Vercel con fallback a OpenRouter |
+| 🧠 **Evaluación (Jev)** | estado + preguntas tipadas → probabilidades; TypeSafe directo, OpenRouter y Clef de Cloudflare |
 | 🩺 **Se vigila solo** | circuit breaker, watchdog, prober de capacidades y aviso cuando algo necesita una mano |
 
 ---
@@ -1532,32 +1532,41 @@ usa el SDK oficial de TypeSafe sólo cambia su base URL a
 `http://192.168.1.12:8000/typesafe`. Los errores de esa ruta también salen en forma
 TypeSafe (`{"message", "error_type"}`).
 
-**Dos vías a Jev, con fallback** (`routes.evaluate` en `routing.yaml`):
+**Dos vías a Jev y Clef de último recurso** (`routes.evaluate` en `routing.yaml`):
 
 ```yaml
 evaluate:
-  - vercel/typesafe-ai/jev         # Vercel AI Gateway (AI_GATEWAY_API_KEY)
+  - typesafe-api/jev-latest        # TypeSafe directo (TYPESAFE_API_KEY)
   - openrouter/typesafe/jev-1.13   # OpenRouter (OPENROUTER_API_KEY)
+  - cloudflare/clef                # Cloudflare Workers AI (CLOUDFLARE_*)
 ```
 
-Si Vercel falla, se queda sin saldo o su key deja de servir, responde OpenRouter, y
-la respuesta lo dice en `proxima: {"fell_back_from", "served_by"}`. Una petición
-inválida **no** salta (el otro la rechazaría igual) y `X-Proxima-No-Fallback`
-recorta la cadena al primero. Para pedir una vía concreta, `"model"` acepta `jev`,
-`typesafe-ai/jev` (Vercel) o `typesafe/jev-1.13` (OpenRouter).
+Si una vía falla, se queda sin saldo o no tiene key, responde la siguiente, y la
+respuesta lo dice en `proxima: {"fell_back_from", "served_by"}`. Una vía sin key no
+tiene backend y se saltea al instante, sin llamar a nada. Una petición inválida
+**no** salta (el otro la rechazaría igual) y `X-Proxima-No-Fallback` recorta la
+cadena al primero.
 
-Vercel va primero sólo porque es gratis hasta el 2026-09-25. Medido el 2026-09-23
-con 10 llamadas por vía: latencias parecidas, OpenRouter igual o algo mejor (mediana
-0.36 s contra 0.62 s en la ronda más limpia), y las dos con picos de 2 a 5 s que
-vienen de la carga de TypeSafe, no del agregador — Jev en sí tarda ~170 ms. Mismo
-precio después de la promoción ($0.042 por millón de tokens de entrada; la salida
-no se cobra), así que pasado el 25 conviene volver a medir y poner primero al más
-rápido.
+Para pedir una vía concreta, `"model"` acepta `typesafe-api/jev-latest`,
+`typesafe/jev-1.13` (OpenRouter), `jev` o `typesafe-ai/jev` (Vercel), y `clef` o
+`clef-flash`.
 
-**Costo.** Los dos agregadores informan lo que cobraron en cada respuesta, y eso es lo
-que se registra por proyecto — no la tabla de `pricing.yaml`, que queda de respaldo.
-Durante la promoción de Vercel sale `cost_usd = 0` con el precio de lista en
-`cost_equivalent_usd`.
+**Clef no es Jev.** [Clef y Clef-flash](https://developers.cloudflare.com/workers-ai/models/clef-flash/)
+son modelos de decisión de Cloudflare (2026-10-01, 27B y 9B sobre Qwen) que aceptan
+la misma petición que Jev, pero salen de otra calibración: un umbral afinado contra
+Jev no tiene por qué valer con Clef. Por eso va último y siempre avisado. Contexto
+de 64K (Jev, ~32K). Precio: $0.24 (Clef) y $0.09 (Clef-flash) por millón de tokens
+de entrada, sin cobrar la salida; el plan gratis de Workers AI cubre 10.000
+neuronas por día por cuenta.
+
+**Vercel quedó fuera de la cadena.** Fue primero mientras su promoción era gratis;
+desde el 2026-09-27 todas sus llamadas daban `no_credential` y cada evaluación
+gastaba un intento en descubrirlo. Sigue disponible pidiéndolo por nombre con
+`ENABLE_BACKEND_VERCEL=true`.
+
+**Costo.** OpenRouter y Vercel informan lo que cobraron en cada respuesta, y eso es lo
+que se registra por proyecto. TypeSafe directo y Cloudflare no lo informan: para esos
+decide `pricing.yaml` (`jev-latest`, `cloudflare/clef`, `cloudflare/clef-flash`).
 
 **Zero Data Retention** (`VERCEL_ZERO_DATA_RETENTION=true`) sólo existe en los planes
 Pro/Enterprise de Vercel. Con Hobby, Vercel rechaza la petición **entera** con 403;
@@ -1952,11 +1961,16 @@ WATCHDOG_ENABLED=true
 WATCHDOG_INTERVAL_S=900
 
 # Evaluación (Jev) — cada vía se apaga sola si falta su key
-ENABLE_BACKEND_VERCEL=true
+ENABLE_BACKEND_VERCEL=false               # sin crédito desde 2026-09-27
 AI_GATEWAY_API_KEY=vck_...
 VERCEL_ZERO_DATA_RETENTION=false       # sólo planes Pro/Enterprise
 ENABLE_BACKEND_OPENROUTER=true
 OPENROUTER_API_KEY=sk-or-v1-...
+ENABLE_BACKEND_TYPESAFE=true
+TYPESAFE_API_KEY=...
+ENABLE_BACKEND_CLOUDFLARE_AI=true
+CLOUDFLARE_ACCOUNT_ID=...
+CLOUDFLARE_API_TOKEN=...                # permiso Workers AI
 
 # Puertos remapeados: los de siempre están ocupados en esta máquina
 POSTGRES_PORT=5442

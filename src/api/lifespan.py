@@ -301,7 +301,47 @@ async def lifespan(app: FastAPI):
         log.info("openrouter_evaluator_ready")
     elif settings.enable_backend_openrouter:
         log.warning("openrouter_evaluator_skipped", reason="falta OPENROUTER_API_KEY")
-    evaluators = EvaluatorRegistry(vercel=vercel_evaluator, openrouter=openrouter_evaluator)
+
+    typesafe_evaluator = None
+    if settings.enable_backend_typesafe and settings.typesafe_api_key:
+        from src.modules.evaluation.typesafe import TypeSafeEvaluator
+
+        typesafe_evaluator = TypeSafeEvaluator(
+            api_key=settings.typesafe_api_key,
+            base_url=settings.typesafe_base_url,
+            timeout_seconds=settings.typesafe_timeout_s,
+        )
+        log.info("typesafe_evaluator_ready")
+    elif settings.enable_backend_typesafe:
+        log.warning("typesafe_evaluator_skipped", reason="falta TYPESAFE_API_KEY")
+
+    cloudflare_evaluator = None
+    if (
+        settings.enable_backend_cloudflare_ai
+        and settings.cloudflare_account_id
+        and settings.cloudflare_api_token
+    ):
+        from src.modules.evaluation.cloudflare import CloudflareEvaluator
+
+        cloudflare_evaluator = CloudflareEvaluator(
+            account_id=settings.cloudflare_account_id,
+            api_token=settings.cloudflare_api_token,
+            base_url=settings.cloudflare_ai_base_url,
+            timeout_seconds=settings.cloudflare_ai_timeout_s,
+        )
+        log.info("cloudflare_evaluator_ready")
+    elif settings.enable_backend_cloudflare_ai:
+        log.warning(
+            "cloudflare_evaluator_skipped",
+            reason="faltan CLOUDFLARE_ACCOUNT_ID y/o CLOUDFLARE_API_TOKEN",
+        )
+
+    evaluators = EvaluatorRegistry(
+        vercel=vercel_evaluator,
+        openrouter=openrouter_evaluator,
+        typesafe=typesafe_evaluator,
+        cloudflare=cloudflare_evaluator,
+    )
 
     # Attach shared state — accessible in routers via request.app.state.*
     app.state.provider_registry = registry
@@ -329,6 +369,10 @@ async def lifespan(app: FastAPI):
         await vercel_evaluator.aclose()
     if openrouter_evaluator is not None:
         await openrouter_evaluator.aclose()
+    if typesafe_evaluator is not None:
+        await typesafe_evaluator.aclose()
+    if cloudflare_evaluator is not None:
+        await cloudflare_evaluator.aclose()
     await close_arq_pool()
     await close_redis()
     await dispose_engine()

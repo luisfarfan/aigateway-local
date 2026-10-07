@@ -68,6 +68,12 @@ models:
   typesafe-ai/jev: {input: 0.042, output: 0}
   # El mismo Jev por OpenRouter, que también informa el costo (`usage.cost`).
   typesafe/jev-1.13: {input: 0.042, output: 0}
+  # Directo a TypeSafe (`typesafe-api/jev-latest`). Mismo precio de lista.
+  jev-latest: {input: 0.042, output: 0}
+  # Clef de Cloudflare Workers AI (lista 2026-10-01). Tampoco cobra salida. El
+  # plan gratis de Workers AI cubre 10.000 neuronas/día; esto es lo de después.
+  cloudflare/clef: {input: 0.24, output: 0}
+  cloudflare/clef-flash: {input: 0.09, output: 0}
 
 # Por familia, cuando el id exacto no está listado. Evita que un modelo nuevo
 # quede sin precio sólo por haberse renombrado.

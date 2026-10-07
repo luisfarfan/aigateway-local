@@ -141,7 +141,8 @@ async def _run(request: Request, body: EvaluateRequest) -> dict[str, Any]:
             resolved = registry.resolve(model)
             if resolved is None:
                 raise BackendCapabilityError(f"No hay backend de evaluación para {model!r}")
-            obs.family = "typesafe"
+            # Clef es de Cloudflare, no de TypeSafe: la familia sale del backend.
+            obs.family = getattr(resolved.backend, "family", "typesafe")
             obs.meta["backend"] = resolved.backend.name
             return await resolved.backend.evaluate(
                 model=resolved.model, state=body.state, questions=questions

@@ -67,6 +67,12 @@ def classify(response: httpx.Response, payload: Any, *, where: str) -> CliproxyE
         message = str(error.get("message") or error.get("type") or "")
     elif isinstance(error, str):
         message = error
+    elif (
+        isinstance(payload, dict) and isinstance(payload.get("errors"), list) and payload["errors"]
+    ):
+        # Sobre de Cloudflare: `{"success": false, "errors": [{"code", "message"}]}`.
+        first = payload["errors"][0]
+        message = str(first.get("message") or first) if isinstance(first, dict) else str(first)
     detail = f"{where} → {status}" + (f": {message[:500]}" if message else "")
     body = payload if isinstance(payload, dict) else {"raw": payload}
 

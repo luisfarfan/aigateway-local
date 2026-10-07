@@ -220,6 +220,19 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api"
     openrouter_timeout_s: float = 20.0
+    # Tercera vía a Jev: directo a TypeSafe, sin agregador. Vercel dejó de
+    # servir el 2026-09-27 (fin de la promoción) y Jev quedaba sólo en OpenRouter.
+    enable_backend_typesafe: bool = False
+    typesafe_api_key: str = ""
+    typesafe_base_url: str = "https://api.typesafe.ai"
+    typesafe_timeout_s: float = 20.0
+    # Clef / Clef-flash de Cloudflare Workers AI: otro modelo de decisión con la
+    # misma forma que Jev. Último recurso de `evaluate`, no un reemplazo.
+    enable_backend_cloudflare_ai: bool = False
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    cloudflare_ai_base_url: str = "https://api.cloudflare.com/client/v4"
+    cloudflare_ai_timeout_s: float = 20.0
 
     # Aviso al operador cuando algo necesita una mano humana (hoy: la sesión de
     # la app web de Gemini). Sin token configurado no se manda nada y se

@@ -21,10 +21,17 @@ from src.modules.evaluation.schema import EvaluationResult
 
 VERCEL_PREFIX = "vercel/"
 OPENROUTER_PREFIX = "openrouter/"
+# TypeSafe directo. No `typesafe/`: ese es el namespace de OpenRouter para el
+# mismo modelo (`typesafe/jev-1.13`) y un id sin prefijo se asigna por él.
+TYPESAFE_PREFIX = "typesafe-api/"
+CLOUDFLARE_PREFIX = "cloudflare/"
 
 # Nombres cortos que un cliente puede usar sin saber por dónde entra el modelo.
 ALIASES = {
     "jev": f"{VERCEL_PREFIX}typesafe-ai/jev",
+    # Clef no es Jev: un nombre corto propio, nunca un alias de `jev`.
+    "clef": f"{CLOUDFLARE_PREFIX}clef",
+    "clef-flash": f"{CLOUDFLARE_PREFIX}clef-flash",
 }
 
 # Cada agregador nombra a TypeSafe distinto: Vercel `typesafe-ai/…`, OpenRouter
@@ -51,14 +58,23 @@ class ResolvedEvaluator:
 
 class EvaluatorRegistry:
     def __init__(
-        self, *, vercel: Evaluator | None = None, openrouter: Evaluator | None = None
+        self,
+        *,
+        vercel: Evaluator | None = None,
+        openrouter: Evaluator | None = None,
+        typesafe: Evaluator | None = None,
+        cloudflare: Evaluator | None = None,
     ) -> None:
-        self._vercel = vercel
-        self._openrouter = openrouter
+        self._backends: tuple[tuple[str, Evaluator | None], ...] = (
+            (VERCEL_PREFIX, vercel),
+            (OPENROUTER_PREFIX, openrouter),
+            (TYPESAFE_PREFIX, typesafe),
+            (CLOUDFLARE_PREFIX, cloudflare),
+        )
 
     @property
     def configured(self) -> bool:
-        return self._vercel is not None or self._openrouter is not None
+        return any(backend is not None for _, backend in self._backends)
 
     @staticmethod
     def canonical(model: str) -> str:
@@ -76,7 +92,7 @@ class EvaluatorRegistry:
         model = model.strip()
         if model in ALIASES:
             return ALIASES[model]
-        if model.startswith((VERCEL_PREFIX, OPENROUTER_PREFIX)):
+        if model.startswith((VERCEL_PREFIX, OPENROUTER_PREFIX, TYPESAFE_PREFIX, CLOUDFLARE_PREFIX)):
             return model
         if model.startswith(_OPENROUTER_NAMESPACES):
             return f"{OPENROUTER_PREFIX}{model}"
@@ -85,10 +101,7 @@ class EvaluatorRegistry:
     def resolve(self, model: str) -> ResolvedEvaluator | None:
         """`None` si el backend de ese modelo no está configurado."""
         model = self.canonical(model)
-        for prefix, backend in (
-            (VERCEL_PREFIX, self._vercel),
-            (OPENROUTER_PREFIX, self._openrouter),
-        ):
+        for prefix, backend in self._backends:
             if model.startswith(prefix):
                 if backend is None:
                     return None

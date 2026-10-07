@@ -305,7 +305,11 @@ def build_app(
     app = FastAPI()
     app.include_router(router)
     register_exception_handlers(app)
-    app.state.evaluators = EvaluatorRegistry(vercel=evaluator, openrouter=openrouter)
+    # El falso principal atiende la cabeza de la cadena real (`typesafe-api/…`)
+    # y también los pedidos explícitos por Vercel, que siguen siendo válidos.
+    app.state.evaluators = EvaluatorRegistry(
+        vercel=evaluator, typesafe=evaluator, openrouter=openrouter
+    )
     app.state.settings = FakeSettings()
     return app
 
@@ -339,7 +343,8 @@ async def test_evaluate_sin_modelo_usa_la_cadena():
     fake = FakeEvaluator()
     response = await call(build_app(fake), "/v1/evaluate", {"state": "x", "questions": QUESTIONS})
     assert response.status_code == 200
-    assert fake.calls[0]["model"] == "typesafe-ai/jev"
+    # Cabeza de la cadena: Jev directo a TypeSafe.
+    assert fake.calls[0]["model"] == "jev-latest"
 
 
 @pytest.mark.asyncio
@@ -541,11 +546,11 @@ async def test_openrouter_tope_de_key_es_no_credential():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "vercel_error",
+    "primary_error",
     [CliproxyRetryableError("429"), CliproxyNoCredentialError("key"), CliproxyTransportError("t")],
 )
-async def test_si_vercel_falla_responde_openrouter(vercel_error: Exception):
-    vercel = FakeEvaluator(raises=vercel_error)
+async def test_si_typesafe_falla_responde_openrouter(primary_error: Exception):
+    vercel = FakeEvaluator(raises=primary_error)
     openrouter = FakeEvaluator()
     response = await call(
         build_app(vercel, openrouter=openrouter),
@@ -554,11 +559,11 @@ async def test_si_vercel_falla_responde_openrouter(vercel_error: Exception):
     )
 
     assert response.status_code == 200
-    assert [c["model"] for c in vercel.calls] == ["typesafe-ai/jev"]
+    assert [c["model"] for c in vercel.calls] == ["jev-latest"]
     assert [c["model"] for c in openrouter.calls] == ["typesafe/jev-1.13"]
     # Nunca silencioso.
     assert response.json()["proxima"] == {
-        "fell_back_from": "vercel/typesafe-ai/jev",
+        "fell_back_from": "typesafe-api/jev-latest",
         "served_by": "openrouter/typesafe/jev-1.13",
     }
 
@@ -603,3 +608,212 @@ async def test_pedir_openrouter_explicito():
     assert response.status_code == 200
     assert vercel.calls == []
     assert [c["model"] for c in openrouter.calls] == ["typesafe/jev-1.13"]
+
+
+# ─── TypeSafe directo y Cloudflare Clef ───────────────────────────────────────
+#
+# Formas de la documentación pública (no medidas todavía contra la API real:
+# no había keys al escribir esto). TypeSafe habla el mismo `/v1/systemone` que
+# OpenRouter; Cloudflare lo envuelve en su sobre `{result, success, errors}`.
+
+from src.modules.evaluation.cloudflare import CloudflareEvaluator  # noqa: E402
+from src.modules.evaluation.typesafe import TypeSafeEvaluator  # noqa: E402
+
+TYPESAFE_ANSWERS = {
+    "refund": {"type": "noul", "noul": 0.98},
+    "team": {
+        "type": "choice",
+        "choice": "billing",
+        "probabilities": {"billing": 0.97, "technical": 0.03},
+        "confidence": 0.97,
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("clef", "cloudflare/clef"),
+        ("clef-flash", "cloudflare/clef-flash"),
+        ("cloudflare/clef", "cloudflare/clef"),
+        ("typesafe-api/jev-latest", "typesafe-api/jev-latest"),
+        # `typesafe/…` sigue siendo de OpenRouter: el prefijo nuevo no lo pisa.
+        ("typesafe/jev-1.13", "openrouter/typesafe/jev-1.13"),
+    ],
+)
+def test_canonical_backends_nuevos(model: str, expected: str):
+    assert EvaluatorRegistry.canonical(model) == expected
+
+
+def test_resolve_quita_el_prefijo_del_backend_nuevo():
+    ts, cf = FakeEvaluator(), FakeEvaluator()
+    registry = EvaluatorRegistry(typesafe=ts, cloudflare=cf)
+    assert registry.resolve("typesafe-api/jev-latest").model == "jev-latest"
+    assert registry.resolve("clef-flash").backend is cf
+    assert registry.resolve("clef-flash").model == "clef-flash"
+    assert EvaluatorRegistry(typesafe=ts).resolve("clef") is None
+
+
+@pytest.mark.asyncio
+async def test_typesafe_directo_traduce_y_deja_el_costo_a_la_tabla():
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "id": "ts_1",
+                "model": "jev-1.13.0",
+                "answers": TYPESAFE_ANSWERS,
+                "usage": {"input_tokens": 120, "output_tokens": 0},
+            },
+        )
+
+    ev = TypeSafeEvaluator(api_key="k", transport=httpx.MockTransport(handler))
+    result = await ev.evaluate(model="jev-latest", state="x", questions=QUESTIONS)
+
+    assert seen["url"] == "https://api.typesafe.ai/v1/systemone"
+    assert seen["body"]["questions"]["refund"]["type"] == "noul"
+    assert result.model == "jev-1.13.0"
+    assert result.answers["refund"] == {"type": "boolean", "probability": 0.98}
+    assert result.input_tokens == 120
+    assert result.cost_usd is None
+
+
+@pytest.mark.asyncio
+async def test_typesafe_sin_credito_es_no_credential():
+    ev = TypeSafeEvaluator(
+        api_key="k",
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(402, json={"error": {"message": "insufficient credits"}})
+        ),
+    )
+    with pytest.raises(CliproxyNoCredentialError):
+        await ev.evaluate(model="jev-latest", state="x", questions=QUESTIONS)
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_desenvuelve_el_sobre():
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "result": {
+                    "model": "clef-flash",
+                    "answers": TYPESAFE_ANSWERS,
+                    "usage": {"input_tokens": 395, "output_tokens": 0},
+                },
+                "success": True,
+                "errors": [],
+                "messages": [],
+            },
+        )
+
+    ev = CloudflareEvaluator(
+        account_id="acc1", api_token="t", transport=httpx.MockTransport(handler)
+    )
+    result = await ev.evaluate(model="clef-flash", state={"a": 1}, questions=QUESTIONS)
+
+    assert seen["url"] == (
+        "https://api.cloudflare.com/client/v4/accounts/acc1/ai/run/@cf/cloudflare/clef-flash"
+    )
+    assert seen["body"]["model"] == "clef-flash"
+    assert seen["body"]["questions"]["refund"]["type"] == "noul"
+    assert result.answers["refund"]["probability"] == 0.98
+    assert result.input_tokens == 395
+    assert result.cost_usd is None
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_success_false_es_fallo_aunque_sea_200():
+    ev = CloudflareEvaluator(
+        account_id="acc1",
+        api_token="t",
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(
+                200,
+                json={
+                    "result": None,
+                    "success": False,
+                    "errors": [{"code": 5006, "message": "bad"}],
+                },
+            )
+        ),
+    )
+    with pytest.raises(CliproxyRequestError, match="bad"):
+        await ev.evaluate(model="clef", state="x", questions=QUESTIONS)
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_token_invalido_es_no_credential_con_su_mensaje():
+    ev = CloudflareEvaluator(
+        account_id="acc1",
+        api_token="t",
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(
+                401,
+                json={
+                    "success": False,
+                    "errors": [{"code": 10000, "message": "Authentication error"}],
+                },
+            )
+        ),
+    )
+    with pytest.raises(CliproxyNoCredentialError, match="Authentication error"):
+        await ev.evaluate(model="clef", state="x", questions=QUESTIONS)
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_rechaza_modelo_que_no_existe_sin_llamar():
+    from src.modules.backends.base import BackendCapabilityError
+
+    def handler(request: httpx.Request) -> httpx.Response:  # pragma: no cover
+        raise AssertionError("no debía llamar")
+
+    ev = CloudflareEvaluator(account_id="a", api_token="t", transport=httpx.MockTransport(handler))
+    with pytest.raises(BackendCapabilityError):
+        await ev.evaluate(model="jev-latest", state="x", questions=QUESTIONS)
+
+
+def test_precios_de_las_vias_nuevas():
+    for model, expected in (
+        ("typesafe-api/jev-latest", 0.042),
+        ("cloudflare/clef", 0.24),
+        ("cloudflare/clef-flash", 0.09),
+    ):
+        obs = Observation(
+            project="tests",
+            route="evaluate",
+            requested_model=model,
+            auth_mode="api_key",
+            prompt_tokens=1_000_000,
+        )
+        assert obs.cost().amount_usd == pytest.approx(expected), model
+
+
+@pytest.mark.asyncio
+async def test_si_jev_cae_por_las_dos_vias_responde_clef_y_lo_avisa():
+    app = build_app(
+        FakeEvaluator(raises=CliproxyNoCredentialError("sin crédito")),
+        openrouter=FakeEvaluator(raises=CliproxyRetryableError("503")),
+    )
+    clef = FakeEvaluator()
+    app.state.evaluators = EvaluatorRegistry(
+        typesafe=FakeEvaluator(raises=CliproxyNoCredentialError("sin crédito")),
+        openrouter=FakeEvaluator(raises=CliproxyRetryableError("503")),
+        cloudflare=clef,
+    )
+    response = await call(app, "/v1/evaluate", {"state": "x", "questions": QUESTIONS})
+
+    assert response.status_code == 200
+    assert [c["model"] for c in clef.calls] == ["clef"]
+    assert response.json()["proxima"] == {
+        "fell_back_from": "typesafe-api/jev-latest",
+        "served_by": "cloudflare/clef",
+    }
