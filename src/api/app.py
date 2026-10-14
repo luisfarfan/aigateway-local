@@ -66,6 +66,12 @@ def create_app() -> FastAPI:
 
     app.include_router(evaluation_router)
 
+    # Claude oficial, reenvío nativo. Se monta siempre, como la evaluación: sin
+    # backend responde un error de Anthropic explicando qué falta, no un 404.
+    from src.api.anthropic_native.router import router as anthropic_native_router
+
+    app.include_router(anthropic_native_router)
+
     # ── Static Metrics/Files ──────────────────────────────────────────────────
     app.mount("/static", StaticFiles(directory="src/api/static"), name="static")
 
