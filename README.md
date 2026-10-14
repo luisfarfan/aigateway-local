@@ -1739,6 +1739,7 @@ routes:
     - gemini-3-flash
     - gpt-5.6-sol
     - claude-sonnet-5-5-high
+    - anthropic/claude-sonnet-5-5  # Claude oficial por key directa (de pago)
     - groq/gpt-oss-120b      # gratis por API oficial; no depende de cuentas OAuth
     - ollama/qwen2.5:7b      # último recurso: GPU local, sin cuota ni internet
   websearch:
@@ -1782,6 +1783,86 @@ Eval del 2026-10-07 (12 casos: JSON, tool calling, clasificación, cuentas): los
 Groq 12/12, igual que `gemini-3-flash` y `gpt-5.6-sol`; los de Mistral 10–11/12, todos
 los fallos en aritmética. Precio 0 en `pricing.yaml`. **El plan gratis de Mistral puede
 usar lo que se le manda para entrenar**: no mandarle datos de clientes sin revisarlo.
+
+#### Claude oficial por key directa (`anthropic/…` y `/anthropic/v1/*`)
+
+La API de Claude con una key propia, **sin pasar por CLIProxyAPI**. Es la vía oficial:
+los Claude de antigravity entran por OAuth de consumo, cuyo ToS prohíbe el acceso por
+proxy. Se enciende con tres variables (ver `.env.example`):
+
+```bash
+ENABLE_BACKEND_ANTHROPIC=true
+ANTHROPIC_API_KEY=sk-ant-usr-…          # key de usuario
+ANTHROPIC_WORKSPACE_ID=wrkspc_…         # consola → Settings → Workspaces → ID
+```
+
+Una key `sk-ant-usr-` no está atada a un workspace: sin `ANTHROPIC_WORKSPACE_ID` la API
+responde 400 a todo. No tiene permisos de Admin API (403), así que el ID no se puede
+descubrir por programa. Si algún día responde 401, la key venció.
+
+Tiene **dos puertas**, para dos usos distintos:
+
+| | Para qué | Formato | Fallback |
+|---|---|---|---|
+| `model: "anthropic/claude-sonnet-5-5"` en `/v1/chat/completions` | entrar en las cadenas como desborde, o pedir Claude con el mismo cliente OpenAI de siempre | OpenAI | sí, el de la ruta |
+| `/anthropic/v1/*` | **llamar a Claude solo**, con todas sus capacidades | nativo de Anthropic | no: responde Claude o falla |
+
+**Desborde.** Entra al final de `chat` (`anthropic/claude-sonnet-5-5`), `structured` y
+`websearch` (`anthropic/claude-haiku-5-5`), detrás de lo incluido en suscripción y antes
+de lo gratis-pero-chico, porque cada token se descuenta del saldo de la cuenta. Sin la
+key, el candidato se saltea solo. En `structured` usa `json_schema` nativo: la salida
+queda garantizada contra el schema en vez de validada con reintentos.
+
+**Claude solo.** `/anthropic/v1/messages` (y `count_tokens`, `batches`, `models`, `files`,
+`skills`) reenvía la API sin tocarla, así que el SDK oficial funciona cambiando `base_url`;
+la key de Anthropic y su workspace no salen de esta máquina. Hace falta la key del gateway
+y `X-Proxima-Project`, igual que en el resto:
+
+```bash
+curl http://localhost:8000/anthropic/v1/messages \
+  -H "Authorization: Bearer $GATEWAY_KEY" -H "X-Proxima-Project: mi-proyecto" \
+  -H "content-type: application/json" \
+  -d '{"model":"claude-haiku-5-5","max_tokens":200,"messages":[{"role":"user","content":"hola"}]}'
+```
+
+```python
+Anthropic(base_url="http://localhost:8000/anthropic", api_key=GATEWAY_KEY,
+          default_headers={"X-Proxima-Project": "mi-proyecto"})
+```
+
+`v1/organizations/*` (Admin API) **no** se reenvía. Sólo `v1/messages` queda contabilizado
+por proyecto; `batches` y `files` pasan sin contabilidad.
+
+Qué trae, medido contra la API el 2026-10-13 (workspace Default, 1.000 req/min y 2 M
+tokens de entrada/min):
+
+| Capacidad | Por `anthropic/…` (OpenAI) | Por `/anthropic/v1/*` (nativo) |
+|---|---|---|
+| Chat, streaming, tools, visión, `json_schema`, PDF | sí | sí |
+| Búsqueda web con fuentes | sí (se fuerza en Haiku 5.5) | sí |
+| Citas sobre documentos (`char_location`, `page_location`) | no | **sí** |
+| Ejecución de código (sandbox, `code_execution_20250825`) | no | **sí** |
+| Prompt caching explícito (`cache_control`), batches, files, skills | no | **sí** |
+| Generar o editar imágenes, embeddings | **no existe en Claude** | no existe |
+
+Contexto de 1 M de tokens y salida de hasta 128 k en los 5.x. Precios por millón de
+tokens (entrada/salida): Haiku 5.5 $0,10/$0,50 · Sonnet 5.5 $2/$10 · Opus 5.5 $4/$20 ·
+Fable 5.1 $10/$50; la búsqueda web suma $10 por 1.000, y no entra en `cost_usd`. El costo
+se registra como **pagado** (`cost_usd`) porque el prefijo `anthropic/` está en
+`api_key_prefixes` de `pricing.yaml`.
+
+Particularidades que el backend ya maneja, y que importan si se llama a mano:
+
+- **Thinking.** Cada familia lo apaga distinto, y la forma equivocada es un 400: Haiku 5.5
+  y los 4.x aceptan `disabled`; Sonnet 5.5 pide `between_tools`; Opus 5.5 y Fable 5.x no
+  se pueden apagar (`adaptive` + `effort: low`). Haiku 5.5 piensa por defecto y se come
+  `max_tokens` antes de responder si no se lo apaga. Los 5.x rechazan `thinking.type:
+  enabled`.
+- **Búsqueda web.** Si Claude decide no buscar, la ruta `websearch` se queda sin fuentes;
+  por eso se fuerza `tool_choice`, y eso sólo es posible sin thinking: **en `websearch`
+  usar Haiku 5.5**. Sonnet 5.5 puede responder de memoria.
+- **El watchdog** sondea cada candidato `anthropic/…` de las cadenas (5 tokens, cada 15
+  min): unos centavos al mes.
 
 Si el cliente nombra un modelo, ese va **primero** y la cadena queda detrás como red.
 El fallback **nunca es silencioso**:
@@ -1972,6 +2053,12 @@ CLIPROXY_DEFAULT_MODEL=gemini-3-flash
 ENABLE_BACKEND_OLLAMA=true
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_TIMEOUT_S=300
+
+# Claude oficial por key directa (backend `anthropic/` y `/anthropic/v1/*`)
+ENABLE_BACKEND_ANTHROPIC=true
+ANTHROPIC_API_KEY=sk-ant-usr-...
+ANTHROPIC_WORKSPACE_ID=wrkspc_...      # obligatorio con una key de usuario
+ANTHROPIC_TIMEOUT_S=120
 
 # Cache
 LLM_CACHE_ENABLED=true
