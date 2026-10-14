@@ -2165,6 +2165,43 @@ r.raw                     # la respuesta cruda, por si hace falta algo no expues
 Tres capas, y ninguna puede tumbar una petición: si Postgres o Langfuse no están, se
 registra un aviso y la respuesta sale igual.
 
+**Dónde se mira cada cosa** (estado al 2026-10-14):
+
+| Qué | Dónde | Interfaz |
+|---|---|---|
+| Uso, modelos, errores, fallbacks, costo y latencia de todo lo servido | **Grafana** `http://<servidor>:3000` → *AI Gateway — Uso, modelos y errores* | sí, es la pantalla de inicio |
+| Qué se procesa, con prompt y respuesta (48 h) | Langfuse `http://localhost:3778` | sí, es la UI de trazas |
+| Histórico crudo | Postgres `llm_requests` / `llm_attempts` | SQL |
+| Cola de jobs (imagen, video, audio) | `/dashboard` y el dashboard *Local AI Gateway* de Grafana | sí, pero es el plano de **jobs** |
+| Métricas `gateway_llm_*` | `/metrics` | las expone la API, pero Prometheus no está corriendo |
+
+#### Dashboard de Grafana
+
+Lee `llm_requests` y `llm_attempts` de Postgres con un usuario de **sólo lectura**
+(`grafana_ro`). Filtros por proyecto y ruta, rango de tiempo libre (7 días por defecto,
+refresco cada minuto). Secciones: resumen (peticiones, éxito, fallbacks, cadena agotada,
+gasto, tokens, p95), uso por ruta/proyecto/modelo, errores (por tipo, por modelo, últimos),
+fallbacks (pedido → respondió), costo, latencia y Claude oficial.
+
+Alta, una sola vez (crea el usuario y guarda su clave en `.env` como `GRAFANA_PG_PASSWORD`;
+vuelve a correrse sin riesgo, y con `--rotate` cambia la clave):
+
+```bash
+ops/grafana-db-setup.sh
+docker compose up -d --no-deps grafana     # lee el datasource y el dashboard
+```
+
+Se provisiona desde `grafana/provisioning/datasources/postgres.yaml` y
+`grafana/dashboards/llm_usage.json`. Los paneles se pueden editar en la UI, pero el JSON
+es la fuente: lo editado a mano se pierde al reprovisionar si no se exporta de vuelta.
+Ojo con dos cosas: el contenido de los prompts **no** está en Postgres (sólo en Langfuse,
+48 h), y `llm_attempts` sólo tiene filas de las peticiones que pasaron por una cadena con
+fallback, no de todas.
+
+Las llamadas a Claude por `/anthropic/v1/messages` se ven como `route=anthropic_native`,
+y las de desborde como `route=chat|structured|websearch` con `response_model` de la forma
+`anthropic/<modelo>`.
+
 ### Trazas — Langfuse (`http://localhost:3778`)
 
 Una traza por petición: proyecto, ruta, modelo pedido y modelo que respondió, tokens,
