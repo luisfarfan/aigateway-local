@@ -2830,8 +2830,8 @@ es si la decisión cambia con cuota disponible.
 
 No instalados: `diffusers`/torch (imagen y video locales), `TTS`, `faster-whisper`.
 
-Sin cuenta conectada: Anthropic nativo (los Claude que se ven llegan por antigravity,
-vía Vertex) y `gpt-image-2` (la cuenta Codex es de plan gratuito).
+Sin cuenta conectada: `gpt-image-2` (la cuenta Codex es de plan gratuito). Anthropic
+nativo sí, desde el 2026-10-13: ver «Claude oficial por key directa».
 
 ### Documentación
 
