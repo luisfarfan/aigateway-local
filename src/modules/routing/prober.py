@@ -314,15 +314,19 @@ async def probe_all(
 
 
 def _has_backend_prefix(model_id: str) -> bool:
-    """Si el id lleva prefijo de backend (`ollama/`, `geminiweb/`).
+    """Si el id lleva prefijo de backend (`ollama/`, `geminiweb/`, `anthropic/`).
 
     Se listan explícitamente y no se asume "cualquier cosa con barra": un id de
     proveedor puede traer barra por otra razón (`lucho/gemini-2.5-flash` usa el
     prefijo como proyecto, no como backend), y recortarlo ahí rompería el id.
     """
-    from src.modules.backends.registry import GEMINI_WEB_PREFIX, LOCAL_PREFIX
+    from src.modules.backends.registry import (
+        ANTHROPIC_PREFIX,
+        GEMINI_WEB_PREFIX,
+        LOCAL_PREFIX,
+    )
 
-    return model_id.startswith((LOCAL_PREFIX, GEMINI_WEB_PREFIX))
+    return model_id.startswith((LOCAL_PREFIX, GEMINI_WEB_PREFIX, ANTHROPIC_PREFIX))
 
 
 def _backends_of(registry: BackendRegistry) -> list[Backend]:
@@ -339,6 +343,10 @@ def _backends_of(registry: BackendRegistry) -> list[Backend]:
         web = registry.resolve("geminiweb/_")
         if web:
             backends.append(web.backend)
+    if registry.anthropic_available:
+        claude = registry.resolve("anthropic/_")
+        if claude:
+            backends.append(claude.backend)
     return backends
 
 

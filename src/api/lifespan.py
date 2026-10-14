@@ -188,6 +188,7 @@ async def lifespan(app: FastAPI):
     # Se declara acá arriba y no dentro del `if`: se usa en el apagado, que
     # corre aunque CLIProxyAPI esté deshabilitado.
     gemini_web_backend = None
+    anthropic_backend = None
     if cliproxy_client is not None:
         from src.modules.backends.registry import BackendRegistry
 
@@ -219,8 +220,26 @@ async def lifespan(app: FastAPI):
         elif settings.enable_backend_gemini_web:
             log.warning("gemini_web_backend_skipped", reason="falta GEMINI_WEB_SECURE_1PSID")
 
+        # Claude por key directa. Sólo con key: sin credencial registrarlo vacío
+        # haría que la cadena gaste un intento en cada petición para descubrirlo.
+        if settings.enable_backend_anthropic and settings.anthropic_api_key:
+            from src.modules.backends.anthropic import AnthropicBackend
+
+            anthropic_backend = AnthropicBackend(
+                api_key=settings.anthropic_api_key,
+                workspace_id=settings.anthropic_workspace_id,
+                base_url=settings.anthropic_base_url,
+                timeout_seconds=settings.anthropic_timeout_s,
+            )
+            log.info("anthropic_backend_ready", workspace=bool(settings.anthropic_workspace_id))
+        elif settings.enable_backend_anthropic:
+            log.warning("anthropic_backend_skipped", reason="falta ANTHROPIC_API_KEY")
+
         backends = BackendRegistry(
-            cloud=cliproxy_client, local=ollama_backend, gemini_web=gemini_web_backend
+            cloud=cliproxy_client,
+            local=ollama_backend,
+            gemini_web=gemini_web_backend,
+            anthropic=anthropic_backend,
         )
 
     # Vigilante de la sesión de la app web de Gemini. Va aparte del watchdog a
@@ -363,6 +382,8 @@ async def lifespan(app: FastAPI):
         gemini_web_monitor_task.cancel()
     if gemini_web_backend is not None:
         await gemini_web_backend.aclose()
+    if anthropic_backend is not None:
+        await anthropic_backend.aclose()
     if cliproxy_client is not None:
         await cliproxy_client.aclose()
     if vercel_evaluator is not None:

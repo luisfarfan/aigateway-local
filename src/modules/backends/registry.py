@@ -2,8 +2,8 @@
 Qué backend sirve cada modelo.
 
 La regla es un prefijo explícito y no una heurística: `ollama/qwen2.5:7b` va al
-backend local, `geminiweb/…` a la app web de Gemini, y cualquier otra cosa a
-CLIProxyAPI. Adivinar por el nombre
+backend local, `geminiweb/…` a la app web de Gemini, `anthropic/…` a la API oficial
+de Claude, y cualquier otra cosa a CLIProxyAPI. Adivinar por el nombre
 —"si contiene `qwen` es local"— se rompe el día que un proveedor cloud sirva un
 Qwen, que ya pasa hoy con `gpt-oss` en antigravity.
 
@@ -21,6 +21,10 @@ LOCAL_PREFIX = "ollama/"
 # propio y no un id suelto porque no es un modelo más de CLIProxyAPI — es otro
 # backend, con otra credencial y otro contrato (ver `backends/gemini_web.py`).
 GEMINI_WEB_PREFIX = "geminiweb/"
+# Claude por la API oficial, con key directa (ver `backends/anthropic.py`). Prefijo
+# propio porque no pasa por CLIProxyAPI y porque `pricing.yaml` lo usa para saber
+# que la llamada se paga.
+ANTHROPIC_PREFIX = "anthropic/"
 
 
 @dataclass(frozen=True)
@@ -39,10 +43,12 @@ class BackendRegistry:
         cloud: Backend,
         local: Backend | None = None,
         gemini_web: Backend | None = None,
+        anthropic: Backend | None = None,
     ) -> None:
         self._cloud = cloud
         self._local = local
         self._gemini_web = gemini_web
+        self._anthropic = anthropic
 
     @property
     def local_available(self) -> bool:
@@ -51,6 +57,14 @@ class BackendRegistry:
     @property
     def gemini_web_available(self) -> bool:
         return self._gemini_web is not None
+
+    @property
+    def anthropic_available(self) -> bool:
+        return self._anthropic is not None
+
+    @property
+    def anthropic(self) -> Backend | None:
+        return self._anthropic
 
     def resolve(self, model: str) -> Resolved | None:
         """`None` si el modelo pide un backend que no está configurado."""
@@ -62,6 +76,10 @@ class BackendRegistry:
             if self._gemini_web is None:
                 return None
             return Resolved(self._gemini_web, model[len(GEMINI_WEB_PREFIX) :])
+        if model.startswith(ANTHROPIC_PREFIX):
+            if self._anthropic is None:
+                return None
+            return Resolved(self._anthropic, model[len(ANTHROPIC_PREFIX) :])
         return Resolved(self._cloud, model)
 
     def is_local(self, model: str) -> bool:

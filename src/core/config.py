@@ -211,6 +211,15 @@ class Settings(BaseSettings):
     # expirada — no hay nada que ganar preguntando cada minuto.
     gemini_web_session_check_interval_s: int = 1800
 
+    # Claude por la API oficial, con key directa (`anthropic/…`, y el endpoint
+    # nativo `/anthropic/v1/*`). La key de usuario (`sk-ant-usr-`) no está atada a
+    # un workspace: sin `anthropic_workspace_id` la API responde 400.
+    enable_backend_anthropic: bool = False
+    anthropic_api_key: str = ""
+    anthropic_workspace_id: str = ""
+    anthropic_base_url: str = "https://api.anthropic.com"
+    anthropic_timeout_s: float = 120.0
+
     # Evaluación (Jev de TypeSafe AI) por Vercel AI Gateway: `POST /v1/evaluate`
     # y `POST /typesafe/v1/systemone`. Apagado sin key: sin credencial el
     # backend no puede hacer nada y cada petición gastaría un intento en

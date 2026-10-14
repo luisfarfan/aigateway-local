@@ -224,6 +224,13 @@ async def list_models(request: Request) -> Any:
             # contesta no puede vaciar el inventario del resto.
             log.warning("backends.gemini_web_models_failed", error=str(exc)[:150])
 
+    if registry.anthropic_available:
+        try:
+            claude = registry.resolve("anthropic/_")
+            data.extend(await claude.backend.models())
+        except Exception as exc:  # noqa: BLE001 — mismo criterio que los demás opcionales
+            log.warning("backends.anthropic_models_failed", error=str(exc)[:150])
+
     # Los tiers también son valores válidos de `model`. Aparecen en el endpoint
     # estándar de descubrimiento para que un sistema los ENCUENTRE, no sólo su
     # desarrollador leyendo el README. `owned_by: proxima-tier` los distingue.
