@@ -1,0 +1,21 @@
+apiVersion: 1
+
+# Histórico de llamadas del gateway (`llm_requests`, `llm_attempts`). Lo lee con un
+# usuario de SOLO LECTURA que crea `ops/grafana-db-setup.sh`; la contraseña llega por
+# la variable GRAFANA_PG_PASSWORD (docker-compose la toma de `.env`), no está acá.
+datasources:
+  - name: Gateway Postgres
+    uid: gateway-pg
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: grafana_ro
+    editable: false
+    jsonData:
+      database: local_ai_gateway
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 5
+    secureJsonData:
+      password: $GRAFANA_PG_PASSWORD

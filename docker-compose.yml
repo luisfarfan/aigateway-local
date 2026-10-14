@@ -82,7 +82,8 @@ services:
       - "host.docker.internal:host-gateway"
 
   # ─── Grafana ─────────────────────────────────────────────────────────────────
-  # Pre-provisioned with Prometheus datasource + Local AI Gateway dashboard.
+  # Pre-provisioned with Prometheus + Postgres datasources and two dashboards:
+  # "AI Gateway — Uso LLM" (histórico en Postgres) and Local AI Gateway (jobs).
   # Access: http://localhost:3000  (admin / admin — change on first login)
   grafana:
     image: grafana/grafana:latest
@@ -94,7 +95,11 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: admin
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/local_ai_gateway.json
+      # Al abrir Grafana se ve el uso del gateway (modelos, errores, costo). El de jobs
+      # sigue en la lista de dashboards.
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/llm_usage.json
+      # Contraseña del usuario de sólo lectura (ver ops/grafana-db-setup.sh).
+      GRAFANA_PG_PASSWORD: ${GRAFANA_PG_PASSWORD:-}
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
