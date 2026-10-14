@@ -17,6 +17,13 @@ routes:
     # texto "no longer available" y 0 tokens, y el cliente lo recibía como
     # respuesta. v8 lo devuelve como error.
     - claude-sonnet-5-5-high
+    # Claude por la API OFICIAL, con key directa (no pasa por CLIProxyAPI). Es el
+    # desborde de pago y va antes de lo gratis-pero-chico: cuando se agotan Gemini,
+    # Codex y el Claude de antigravity, esto sigue respondiendo con calidad de
+    # primera, y no depende de ninguna cuenta OAuth de consumo (cuyo ToS prohíbe el
+    # acceso por proxy). Cada token se descuenta del saldo: por eso está detrás de
+    # todo lo incluido en suscripción. Sin ENABLE_BACKEND_ANTHROPIC se saltea solo.
+    - anthropic/claude-sonnet-5-5
     # Groq gratis por API oficial: no depende de las cuentas OAuth de Google ni
     # de OpenAI. 1.000 req/día y 8.000 tokens/min por modelo, así que un request
     # grande no entra y cae al siguiente — de ahí que vaya al final.
@@ -38,9 +45,15 @@ routes:
     # saber de dónde sacó lo que dice.
     - gemini-3-flash
     - gpt-5.6-sol
+    # Búsqueda del lado de Anthropic, con fuentes y citas. Haiku 5.5 alcanza para
+    # buscar y resumir y cuesta una fracción; la búsqueda suma $10 por 1.000.
+    - anthropic/claude-haiku-5-5
   structured:
     - gemini-3-flash
     - gpt-5.6-sol
+    # `json_schema` nativo de Claude: la salida se GARANTIZA contra el schema, no
+    # se valida después con reintentos como en los demás. Haiku 5.5 por costo.
+    - anthropic/claude-haiku-5-5
     - groq/gpt-oss-120b
     # Mistral gratis sólo da los modelos chicos. Extrae y clasifica bien, falla
     # en aritmética (eval 2026-10-07): sirve acá, no en `chat`.
