@@ -85,6 +85,7 @@ class GeminiWebBackend:
         secure_1psidts: str,
         timeout_s: float = 300.0,
         cookie_cache_dir: str | None = None,
+        guest_fallback: bool = True,
     ) -> None:
         self._psid = secure_1psid
         self._psidts = secure_1psidts
@@ -99,6 +100,15 @@ class GeminiWebBackend:
         # recuperación funcionó y las respuestas se fueron a 200-300 s. En fila,
         # cada una espera a la anterior pero ninguna rompe a otra.
         self._lock = asyncio.Lock()
+        # Segundo cliente, SIN cuenta, sólo para buscar fotos de la web. Desde el
+        # 2026-10-12 (app nueva, modelo "4 Argon") la cuenta logueada contesta
+        # "solo soy un modelo de lenguaje" en vez de mostrar fotos, pero la app
+        # sin sesión sigue buscándolas: medido el 2026-10-14, 5/5 productos del
+        # catálogo con foto real en 5-9 s, contra ~1 de 4 con la cuenta. Va en su
+        # propia fila: es otra sesión y no puede romper los streams de la otra.
+        self._guest: Any = None
+        self._guest_lock = asyncio.Lock()
+        self._guest_fallback = guest_fallback
 
         # La librería guarda las cookies YA ROTADAS en un caché, y por defecto lo
         # pone en /tmp — que systemd-tmpfiles vacía en cada arranque. El efecto
@@ -172,6 +182,70 @@ class GeminiWebBackend:
         self._client = client
         return client
 
+    async def _ensure_guest(self) -> Any:
+        """Cliente de la app web SIN cuenta. Nunca con la sesión de la persona.
+
+        Sin cookies, la librería no va directo a invitado: prueba antes el caché
+        más reciente del directorio (que es el de la cuenta) y las cookies de los
+        navegadores locales, y sólo al final cae en invitado. Durante este `init`,
+        y sólo durante él, se le da un caché vacío y ningún navegador. Después se
+        COMPRUEBA: si igual quedó autenticada, se descarta. Usar la cuenta acá
+        sería repetir justo lo que está fallando, y mezclar sus sesiones.
+        """
+        if self._guest is not None:
+            return self._guest
+        try:
+            import importlib
+            import tempfile
+            from pathlib import Path
+
+            from gemini_webapi import GeminiClient
+
+            # Por `importlib` y no `from gemini_webapi.utils import get_access_token`:
+            # el paquete reexporta la FUNCIÓN con el mismo nombre y tapa al módulo,
+            # así que el parche de abajo no tendría ningún efecto.
+            gat = importlib.import_module("gemini_webapi.utils.get_access_token")
+        except ImportError as exc:
+            raise BackendCapabilityError("gemini_webapi no está instalado") from exc
+
+        client = GeminiClient()
+        originales = (gat.load_browser_cookies, gat._get_cookie_cache_dir)
+        try:
+            with tempfile.TemporaryDirectory(prefix="proxima-geminiweb-guest-") as vacio:
+                gat.load_browser_cookies = lambda *a, **k: {}
+                gat._get_cookie_cache_dir = lambda *a, **k: Path(vacio)
+                try:
+                    await client.init(timeout=self._timeout, auto_refresh=False)
+                finally:
+                    gat.load_browser_cookies, gat._get_cookie_cache_dir = originales
+        except Exception as exc:  # noqa: BLE001 — la librería no tipa sus fallos
+            raise CliproxyTransportError(
+                f"no se pudo abrir la app web de Gemini sin cuenta: {str(exc)[:200]}"
+            ) from exc
+
+        status = getattr(getattr(client, "account_status", None), "name", None)
+        if status == _STATUS_OK:
+            await _quiet_close(client)
+            raise BackendCapabilityError(
+                "el cliente sin cuenta quedó autenticado con una cuenta; no se usa"
+            )
+        self._guest = client
+        return client
+
+    async def _generate_guest(self, prompt: str) -> Any:
+        async with self._guest_lock:
+            client = await self._ensure_guest()
+            try:
+                return await client.generate_content(prompt)
+            except Exception as exc:  # noqa: BLE001
+                # Un cliente que falló a mitad puede quedar cerrado por la propia
+                # librería: se descarta y la próxima vez se abre otro.
+                self._guest = None
+                await _quiet_close(client)
+                raise CliproxyRetryableError(
+                    f"app web de Gemini (sin cuenta): {str(exc)[:200]}", status_code=503
+                ) from exc
+
     async def _generate(self, prompt: str, *, files: list[str] | None = None) -> Any:
         async with self._lock:
             return await self._generate_unlocked(prompt, files=files)
@@ -235,9 +309,26 @@ class GeminiWebBackend:
         size: str | None = None,
         quality: str | None = None,
     ) -> LLMResult:
-        """Genera. `size` y `quality` se ignoran: la app web no los acepta."""
+        """Genera. `size` y `quality` se ignoran: la app web no los acepta.
+
+        Si la cuenta contesta sólo texto —y no es el aviso de cuota diaria, que
+        tiene su propio tratamiento—, se repite UNA vez sin cuenta. Es lo que
+        recupera la búsqueda de fotos reales desde el 2026-10-12. Sin cuenta no
+        se genera, así que lo que vuelva por ahí son fotos de la web, con su
+        procedencia; si el cliente no las aceptó, el router las rechaza igual.
+        """
         response = await self._generate(prompt)
         uris, origins = await _as_data_uris(response)
+        if not uris and self._guest_fallback and not _is_daily_quota(response):
+            try:
+                guest = await self._generate_guest(prompt)
+            except (CliproxyRetryableError, CliproxyTransportError, BackendCapabilityError) as exc:
+                log.warning("gemini_web.guest_fallback_failed", error=str(exc)[:200])
+            else:
+                guest_uris, guest_origins = await _as_data_uris(guest)
+                log.info("gemini_web.guest_fallback", imagenes=len(guest_uris))
+                if guest_uris:
+                    response, uris, origins = guest, guest_uris, guest_origins
         return LLMResult(
             text="",
             model=model,
@@ -328,6 +419,9 @@ class GeminiWebBackend:
         if self._client is not None:
             await _quiet_close(self._client)
             self._client = None
+        if self._guest is not None:
+            await _quiet_close(self._guest)
+            self._guest = None
 
 
 # ── Interno ───────────────────────────────────────────────────────────────────
@@ -388,6 +482,12 @@ _QUOTA_DIARIA_AGOTADA = re.compile(
     r"|can(?:'t|not)\s+(?:create|generate|make)\s+any\s+more\s+images",
     re.IGNORECASE,
 )
+
+
+def _is_daily_quota(response: Any) -> bool:
+    """¿El texto es el aviso de cuota diaria agotada? Ahí no se reintenta sin
+    cuenta: no es la degradación de la cuenta sino un tope que vuelve solo."""
+    return bool(_QUOTA_DIARIA_AGOTADA.search(getattr(response, "text", "") or ""))
 
 
 def _seconds_to_utc_midnight() -> int:
@@ -543,7 +643,17 @@ async def _as_data_uris(response: Any) -> tuple[list[str], list[ImageOrigin]]:
                     # `full_size` sólo lo acepta GeneratedImage; el resto no.
                     saved = await img.save(path=tmp, filename=f"out_{index}.png")
             except Exception as exc:  # noqa: BLE001
-                log.warning("gemini_web.image_save_failed", error=str(exc)[:150])
+                # Una foto de la web la sirve el sitio de origen, no Google, y hay
+                # sitios que niegan la imagen cuando se pide con `Referer` de
+                # gemini.google.com (403, medido el 2026-10-14). Antes eso tiraba
+                # la foto y, si era la única, el pedido fallaba aunque Gemini la
+                # hubiera encontrado. Se reintenta como la abriría un navegador.
+                data = await _download_plain(getattr(img, "url", "") or "") if _is_web(img) else b""
+                if not data:
+                    log.warning("gemini_web.image_save_failed", error=str(exc)[:150])
+                    continue
+                out.append(f"data:{_mime_of(data)};base64,{base64.b64encode(data).decode()}")
+                origins.append(_origin_of(img))
                 continue
             data = Path(saved).read_bytes()
             if data:
@@ -560,6 +670,46 @@ async def _as_data_uris(response: Any) -> tuple[list[str], list[ImageOrigin]]:
             de_la_web=len(origins) - generadas,
         )
     return out, origins
+
+
+def _is_web(img: Any) -> bool:
+    """Una `WebImage` de la librería: viene de un sitio de terceros, no de Google."""
+    return type(img).__name__ == "WebImage"
+
+
+_DOWNLOAD_HEADERS = {
+    "user-agent": (
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/154.0 Safari/537.36"
+    ),
+    "accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+}
+# Más que esto no es una foto de producto: es un error o un archivo equivocado.
+_MAX_IMAGE_BYTES = 25 * 1024 * 1024
+
+
+async def _download_plain(url: str) -> bytes:
+    """Baja una imagen pública con un GET normal. Vacío si no es una imagen."""
+    if not url.startswith(("http://", "https://")):
+        return b""
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=20, follow_redirects=True, headers=_DOWNLOAD_HEADERS
+        ) as client:
+            response = await client.get(url)
+    except httpx.HTTPError as exc:
+        log.info("gemini_web.plain_download_failed", error=str(exc)[:120])
+        return b""
+    ctype = response.headers.get("content-type", "").split(";")[0].strip().lower()
+    if response.status_code != 200 or not ctype.startswith("image/"):
+        log.info(
+            "gemini_web.plain_download_failed", status=response.status_code, content_type=ctype
+        )
+        return b""
+    data = response.content
+    return data if 0 < len(data) <= _MAX_IMAGE_BYTES else b""
 
 
 def _mime_of(data: bytes) -> str:

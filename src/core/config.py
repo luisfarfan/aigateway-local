@@ -210,6 +210,9 @@ class Settings(BaseSettings):
     # propósito: la sonda habla con Google, y una sesión que expiró va a seguir
     # expirada — no hay nada que ganar preguntando cada minuto.
     gemini_web_session_check_interval_s: int = 1800
+    # Si la cuenta contesta sólo texto, repetir UNA vez sin cuenta. Recupera la
+    # búsqueda de fotos reales que la cuenta dejó de hacer el 2026-10-12.
+    gemini_web_guest_fallback: bool = True
 
     # Claude por la API oficial, con key directa (`anthropic/…`, y el endpoint
     # nativo `/anthropic/v1/*`). La key de usuario (`sk-ant-usr-`) no está atada a

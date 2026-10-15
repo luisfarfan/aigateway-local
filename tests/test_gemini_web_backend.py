@@ -556,3 +556,188 @@ async def test_las_llamadas_a_la_app_web_van_en_fila():
 
     assert resultados == [f"p{i}" for i in range(5)]
     assert maximo == 1
+
+
+# ─── Fallback sin cuenta (desde el 2026-10-12) ────────────────────────────────
+#
+# La cuenta logueada empezó a contestar "solo soy un modelo de lenguaje" en vez
+# de mostrar fotos; la app sin sesión sigue buscándolas. Lo que se fija acá: que
+# el reintento sin cuenta ocurra cuando corresponde y sólo entonces, y que jamás
+# termine usando la sesión de la persona.
+
+
+class WebImage:
+    """Mismo nombre de clase que la de la librería: es lo que mira `_is_web`."""
+
+    def __init__(self, url: str = "https://fabricante.test/foto.jpg", falla: bool = False):
+        self.url = url
+        self.title = "[Image 1]"
+        self.alt = "foto oficial"
+        self._falla = falla
+
+    async def save(self, path: str, filename: str, **_: Any) -> str:
+        if self._falla:
+            raise RuntimeError("Error downloading image: 403")
+        destino = Path(path) / filename
+        destino.write_bytes(b"\xff\xd8\xff" + b"jpeg")
+        return str(destino)
+
+
+def con_respuestas(backend: GeminiWebBackend, cuenta: FakeResponse, invitado: FakeResponse | None):
+    llamadas: dict[str, int] = {"cuenta": 0, "invitado": 0}
+
+    async def generar_cuenta(prompt: str, *, files: list[str] | None = None) -> FakeResponse:
+        llamadas["cuenta"] += 1
+        return cuenta
+
+    async def generar_invitado(prompt: str) -> FakeResponse:
+        llamadas["invitado"] += 1
+        assert invitado is not None, "no debía intentarse sin cuenta"
+        return invitado
+
+    backend._generate = generar_cuenta  # type: ignore[method-assign]
+    backend._generate_guest = generar_invitado  # type: ignore[method-assign]
+    return llamadas
+
+
+@pytest.mark.asyncio
+async def test_si_la_cuenta_solo_contesta_texto_se_busca_sin_cuenta():
+    backend = build()
+    llamadas = con_respuestas(
+        backend,
+        cuenta=FakeResponse(text="Solo soy un modelo de lenguaje, así que no puedo ayudarte."),
+        invitado=FakeResponse(images=[WebImage()]),
+    )
+    result = await backend.image("Muéstrame la foto oficial del producto X")
+
+    assert llamadas == {"cuenta": 1, "invitado": 1}
+    assert len(result.images) == 1
+    # Sin cuenta sólo hay fotos de la web, y se etiquetan como tales.
+    assert result.image_origins[0].origin == "web"
+    assert result.image_origins[0].source_url == "https://fabricante.test/foto.jpg"
+
+
+@pytest.mark.asyncio
+async def test_la_cuota_diaria_no_dispara_el_intento_sin_cuenta():
+    from src.modules.providers.cliproxy.errors import CliproxyRetryableError
+
+    backend = build()
+    llamadas = con_respuestas(
+        backend,
+        cuenta=FakeResponse(text="Hoy no puedo crear más imágenes para ti."),
+        invitado=None,
+    )
+    with pytest.raises(CliproxyRetryableError) as exc:
+        await backend.image("un gato")
+    assert exc.value.status_code == 429
+    assert llamadas["invitado"] == 0
+
+
+@pytest.mark.asyncio
+async def test_con_imagenes_de_la_cuenta_no_se_intenta_sin_cuenta():
+    backend = build()
+    llamadas = con_respuestas(backend, cuenta=FakeResponse(images=[WebImage()]), invitado=None)
+    await backend.image("foto del producto")
+    assert llamadas == {"cuenta": 1, "invitado": 0}
+
+
+@pytest.mark.asyncio
+async def test_el_fallback_se_puede_apagar():
+    from src.modules.providers.cliproxy.errors import CliproxyRetryableError
+
+    backend = build(guest_fallback=False)
+    llamadas = con_respuestas(backend, cuenta=FakeResponse(text="no puedo"), invitado=None)
+    with pytest.raises(CliproxyRetryableError):
+        await backend.image("foto")
+    assert llamadas["invitado"] == 0
+
+
+@pytest.mark.asyncio
+async def test_si_sin_cuenta_tampoco_hay_imagen_el_error_es_el_de_siempre():
+    from src.modules.providers.cliproxy.errors import CliproxyRetryableError
+
+    backend = build()
+    con_respuestas(
+        backend, cuenta=FakeResponse(text="no puedo"), invitado=FakeResponse(text="nada")
+    )
+    with pytest.raises(CliproxyRetryableError) as exc:
+        await backend.image("foto")
+    assert exc.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_el_cliente_sin_cuenta_nunca_usa_navegador_ni_cache_y_se_descarta_si_autentica(
+    monkeypatch,
+):
+    """Sin cookies, la librería probaría el caché de la cuenta y las cookies de
+    Chrome antes que invitado. Durante el init se le niegan las dos fuentes; y
+    si aun así quedara autenticada, el cliente se descarta."""
+    import importlib
+
+    gat = importlib.import_module("gemini_webapi.utils.get_access_token")
+    vistos: dict[str, Any] = {}
+
+    class Estado:
+        def __init__(self, nombre: str):
+            self.name = nombre
+
+    def cliente_con(nombre: str):
+        class Cliente:
+            account_status = Estado(nombre)
+
+            async def init(self, **_: Any) -> None:
+                vistos["navegador"] = gat.load_browser_cookies()
+                vistos["cache"] = list(gat._get_cookie_cache_dir().glob("*"))
+
+            async def close(self) -> None:
+                vistos["cerrado"] = True
+
+        return Cliente
+
+    import gemini_webapi
+
+    originales = (gat.load_browser_cookies, gat._get_cookie_cache_dir)
+
+    monkeypatch.setattr(gemini_webapi, "GeminiClient", cliente_con("UNAUTHENTICATED"))
+    backend = build()
+    guest = await backend._ensure_guest()
+    assert guest is backend._guest
+    assert vistos["navegador"] == {} and vistos["cache"] == []
+    # Lo parcheado vuelve a su lugar: el cliente con cuenta sigue igual que antes.
+    assert (gat.load_browser_cookies, gat._get_cookie_cache_dir) == originales
+
+    monkeypatch.setattr(gemini_webapi, "GeminiClient", cliente_con("AVAILABLE"))
+    otro = build()
+    with pytest.raises(BackendCapabilityError):
+        await otro._ensure_guest()
+    assert otro._guest is None and vistos["cerrado"] is True
+
+
+@pytest.mark.asyncio
+async def test_una_foto_que_da_403_se_baja_como_lo_haria_un_navegador(monkeypatch):
+    from src.modules.backends import gemini_web
+
+    pedidas: list[str] = []
+
+    async def bajar(url: str) -> bytes:
+        pedidas.append(url)
+        return b"\x89PNG..."
+
+    monkeypatch.setattr(gemini_web, "_download_plain", bajar)
+    uris, origins = await gemini_web._as_data_uris(FakeResponse(images=[WebImage(falla=True)]))
+
+    assert pedidas == ["https://fabricante.test/foto.jpg"]
+    assert len(uris) == 1 and uris[0].startswith("data:image/png;base64,")
+    assert origins[0].origin == "web"
+
+
+@pytest.mark.asyncio
+async def test_si_tampoco_baja_la_foto_se_descarta_como_antes(monkeypatch):
+    from src.modules.backends import gemini_web
+
+    async def nada(url: str) -> bytes:
+        return b""
+
+    monkeypatch.setattr(gemini_web, "_download_plain", nada)
+    uris, origins = await gemini_web._as_data_uris(FakeResponse(images=[WebImage(falla=True)]))
+    assert uris == [] and origins == []

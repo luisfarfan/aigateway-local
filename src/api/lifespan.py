@@ -215,6 +215,7 @@ async def lifespan(app: FastAPI):
                 cookie_cache_dir=str(
                     Path(settings.gemini_web_cookie_cache_dir).expanduser()
                 ),
+                guest_fallback=settings.gemini_web_guest_fallback,
             )
             log.info("gemini_web_backend_ready")
         elif settings.enable_backend_gemini_web:
