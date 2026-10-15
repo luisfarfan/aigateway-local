@@ -1,0 +1,11 @@
+# Vigila gemini-webapi (PyPI, commits, issue #365) y avisa de novedades.
+# Lo dispara gemini-webapi-watch.timer. Sólo lectura de APIs públicas.
+[Unit]
+Description=Proxima Gateway — vigilar el arreglo de gemini-webapi
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/aigateway-local
+ExecStart=%h/projects/aigateway-local/.venv/bin/python scripts/watch_gemini_webapi.py
+TimeoutStartSec=120

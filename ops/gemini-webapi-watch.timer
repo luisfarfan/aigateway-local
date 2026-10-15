@@ -1,0 +1,13 @@
+# Cada 3 horas. El arreglo puede llegar en cualquier momento y la ruta de imagen
+# depende de él: enterarse en horas y no en días. Son 4 llamadas a APIs públicas
+# por corrida, lejos del límite anónimo de GitHub (60/h).
+[Unit]
+Description=Proxima Gateway — vigilar gemini-webapi cada 3 h
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=3h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
