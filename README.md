@@ -1532,13 +1532,13 @@ usa el SDK oficial de TypeSafe sólo cambia su base URL a
 `http://192.168.1.12:8000/typesafe`. Los errores de esa ruta también salen en forma
 TypeSafe (`{"message", "error_type"}`).
 
-**Dos vías a Jev y Clef de último recurso** (`routes.evaluate` en `routing.yaml`):
+**Clef primero y dos vías a Jev de respaldo** (`routes.evaluate` en `routing.yaml`):
 
 ```yaml
 evaluate:
+  - cloudflare/clef                # Cloudflare Workers AI (CLOUDFLARE_*), créditos de Startups
   - typesafe-api/jev-latest        # TypeSafe directo (TYPESAFE_API_KEY)
   - openrouter/typesafe/jev-1.13   # OpenRouter (OPENROUTER_API_KEY)
-  - cloudflare/clef                # Cloudflare Workers AI (CLOUDFLARE_*)
 ```
 
 Si una vía falla, se queda sin saldo o no tiene key, responde la siguiente, y la
@@ -1554,7 +1554,9 @@ Para pedir una vía concreta, `"model"` acepta `typesafe-api/jev-latest`,
 **Clef no es Jev.** [Clef y Clef-flash](https://developers.cloudflare.com/workers-ai/models/clef-flash/)
 son modelos de decisión de Cloudflare (2026-10-01, 27B y 9B sobre Qwen) que aceptan
 la misma petición que Jev, pero salen de otra calibración: un umbral afinado contra
-Jev no tiene por qué valer con Clef. Por eso va último y siempre avisado. Contexto
+Jev no tiene por qué valer con Clef. Va primero porque lo cubren los créditos de
+Cloudflare for Startups (2026-10-19); quien dependa de umbrales de Jev puede pedir
+`model: "typesafe-api/jev-latest"`. Contexto
 de 64K (Jev, ~32K). Precio: $0.24 (Clef) y $0.09 (Clef-flash) por millón de tokens
 de entrada, sin cobrar la salida; el plan gratis de Workers AI cubre 10.000
 neuronas por día por cuenta.
@@ -1759,9 +1761,9 @@ routes:
     - ollama/bge-m3            # sólo local: CLIProxyAPI no expone embeddings
     - ollama/qwen3-embedding:0.6b
   evaluate:                    # ver «Evaluación (Jev)»
+    - cloudflare/clef
     - typesafe-api/jev-latest
     - openrouter/typesafe/jev-1.13
-    - cloudflare/clef
 ```
 
 #### Proveedores gratis por API oficial (Groq, Mistral)
@@ -2412,7 +2414,7 @@ lo que devuelve está siempre al día.
 "evaluation": {
   "endpoint": "POST /v1/evaluate",
   "typesafe_endpoint": "POST /typesafe/v1/systemone",
-  "chain": ["typesafe-api/jev-latest", "openrouter/typesafe/jev-1.13", "cloudflare/clef"],
+  "chain": ["cloudflare/clef", "typesafe-api/jev-latest", "openrouter/typesafe/jev-1.13"],
   "models": {"cloudflare/clef-flash": {"available": true}, ...},
   "aliases": {"jev": "vercel/typesafe-ai/jev", "clef": "cloudflare/clef", ...}
 }

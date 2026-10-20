@@ -305,10 +305,11 @@ def build_app(
     app = FastAPI()
     app.include_router(router)
     register_exception_handlers(app)
-    # El falso principal atiende la cabeza de la cadena real (`typesafe-api/…`)
-    # y también los pedidos explícitos por Vercel, que siguen siendo válidos.
+    # El falso principal atiende la cabeza de la cadena real (`cloudflare/clef`),
+    # la vía directa a Jev (`typesafe-api/…`) y también los pedidos explícitos
+    # por Vercel, que siguen siendo válidos.
     app.state.evaluators = EvaluatorRegistry(
-        vercel=evaluator, typesafe=evaluator, openrouter=openrouter
+        vercel=evaluator, typesafe=evaluator, cloudflare=evaluator, openrouter=openrouter
     )
     app.state.settings = FakeSettings()
     return app
@@ -343,8 +344,8 @@ async def test_evaluate_sin_modelo_usa_la_cadena():
     fake = FakeEvaluator()
     response = await call(build_app(fake), "/v1/evaluate", {"state": "x", "questions": QUESTIONS})
     assert response.status_code == 200
-    # Cabeza de la cadena: Jev directo a TypeSafe.
-    assert fake.calls[0]["model"] == "jev-latest"
+    # Cabeza de la cadena: Clef en Cloudflare (créditos de Startups).
+    assert fake.calls[0]["model"] == "clef"
 
 
 @pytest.mark.asyncio
@@ -549,7 +550,7 @@ async def test_openrouter_tope_de_key_es_no_credential():
     "primary_error",
     [CliproxyRetryableError("429"), CliproxyNoCredentialError("key"), CliproxyTransportError("t")],
 )
-async def test_si_typesafe_falla_responde_openrouter(primary_error: Exception):
+async def test_si_clef_y_typesafe_fallan_responde_openrouter(primary_error: Exception):
     vercel = FakeEvaluator(raises=primary_error)
     openrouter = FakeEvaluator()
     response = await call(
@@ -559,11 +560,11 @@ async def test_si_typesafe_falla_responde_openrouter(primary_error: Exception):
     )
 
     assert response.status_code == 200
-    assert [c["model"] for c in vercel.calls] == ["jev-latest"]
+    assert [c["model"] for c in vercel.calls] == ["clef", "jev-latest"]
     assert [c["model"] for c in openrouter.calls] == ["typesafe/jev-1.13"]
     # Nunca silencioso.
     assert response.json()["proxima"] == {
-        "fell_back_from": "typesafe-api/jev-latest",
+        "fell_back_from": "cloudflare/clef",
         "served_by": "openrouter/typesafe/jev-1.13",
     }
 
@@ -798,22 +799,19 @@ def test_precios_de_las_vias_nuevas():
 
 
 @pytest.mark.asyncio
-async def test_si_jev_cae_por_las_dos_vias_responde_clef_y_lo_avisa():
-    app = build_app(
-        FakeEvaluator(raises=CliproxyNoCredentialError("sin crédito")),
-        openrouter=FakeEvaluator(raises=CliproxyRetryableError("503")),
-    )
-    clef = FakeEvaluator()
+async def test_si_clef_cae_responde_jev_y_lo_avisa():
+    app = build_app(None)
+    jev = FakeEvaluator()
     app.state.evaluators = EvaluatorRegistry(
-        typesafe=FakeEvaluator(raises=CliproxyNoCredentialError("sin crédito")),
-        openrouter=FakeEvaluator(raises=CliproxyRetryableError("503")),
-        cloudflare=clef,
+        cloudflare=FakeEvaluator(raises=CliproxyNoCredentialError("sin crédito")),
+        typesafe=jev,
+        openrouter=FakeEvaluator(),
     )
     response = await call(app, "/v1/evaluate", {"state": "x", "questions": QUESTIONS})
 
     assert response.status_code == 200
-    assert [c["model"] for c in clef.calls] == ["clef"]
+    assert [c["model"] for c in jev.calls] == ["jev-latest"]
     assert response.json()["proxima"] == {
-        "fell_back_from": "typesafe-api/jev-latest",
-        "served_by": "cloudflare/clef",
+        "fell_back_from": "cloudflare/clef",
+        "served_by": "typesafe-api/jev-latest",
     }

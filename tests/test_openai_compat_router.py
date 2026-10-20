@@ -1426,7 +1426,7 @@ async def test_capabilities_publica_los_modelos_de_evaluacion_aparte():
 
     ev = body["evaluation"]
     assert ev["endpoint"] == "POST /v1/evaluate"
-    assert ev["chain"][0] == "typesafe-api/jev-latest"
+    assert ev["chain"][0] == "cloudflare/clef"
     assert ev["models"]["cloudflare/clef"]["available"] is True
     assert ev["models"]["cloudflare/clef-flash"]["available"] is True
     assert ev["models"]["typesafe-api/jev-latest"]["available"] is False  # sin key

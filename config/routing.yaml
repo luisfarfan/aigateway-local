@@ -135,18 +135,20 @@ routes:
   # sus llamadas eran `no_credential` y cada evaluación gastaba un intento en
   # descubrirlo. Si se recarga, vuelve con ENABLE_BACKEND_VERCEL=true.
   #
-  # TypeSafe directo primero: es el dueño del modelo, sin margen de agregador.
+  # Entre las vías a Jev, TypeSafe directo primero: es el dueño del modelo,
+  # sin margen de agregador.
   # Sin TYPESAFE_API_KEY no hay backend y se saltea al instante
   # (`unsupported_capability` está en `fallback_on`).
   #
-  # Clef al final, y a propósito: tiene la misma FORMA que Jev pero no es Jev.
-  # Otra calibración, así que un umbral afinado contra Jev no vale acá. Es la
-  # última red para que la ruta no caiga, y la respuesta lo avisa en
-  # `proxima.served_by`. Clef-flash queda disponible pidiéndolo por nombre.
+  # Clef primero desde el 2026-10-19: lo pagan los créditos de Cloudflare for
+  # Startups (presupuesto ~US$2500). Tiene la misma FORMA que Jev pero no es
+  # Jev: otra calibración, así que un umbral afinado contra Jev no vale con
+  # Clef. Jev queda detrás como respaldo, y `proxima.served_by` dice quién
+  # respondió. Clef-flash queda disponible pidiéndolo por nombre.
   evaluate:
+    - cloudflare/clef
     - typesafe-api/jev-latest
     - openrouter/typesafe/jev-1.13
-    - cloudflare/clef
 
 # Qué fallos justifican probar otro modelo.
 #
