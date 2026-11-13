@@ -28,10 +28,7 @@ routes:
     # de OpenAI. 1.000 req/día y 8.000 tokens/min por modelo, así que un request
     # grande no entra y cae al siguiente — de ahí que vaya al final.
     - groq/gpt-oss-120b
-    # Último recurso: corre en la GPU de esta máquina. Más lento y más limitado,
-    # pero no depende de cuota ni de internet. Cuando se agota todo lo cloud,
-    # esto sigue respondiendo.
-    - ollama/qwen2.5:7b
+    # Ollama salió de las cadenas el 2026-11-13: no se va a usar.
   websearch:
     # Gemini primero por las FUENTES, no por la calidad del texto.
     #
@@ -58,7 +55,6 @@ routes:
     # Mistral gratis sólo da los modelos chicos. Extrae y clasifica bien, falla
     # en aritmética (eval 2026-10-07): sirve acá, no en `chat`.
     - mistral/ministral-14b
-    - ollama/qwen2.5:7b
   # Texto -> imagen. El orden gasta primero lo gratis y deja lo medido al final,
   # que es al revés que en `image_edit`, y a propósito: acá NO hay una foto de
   # producto que preservar. Sin ese requisito, la fidelidad deja de decidir y
@@ -108,24 +104,8 @@ routes:
     # Existe porque sin él la ruta no tiene fondo: antigravity choca contra un
     # tope semanal y gpt-image-2 depende de que la Codex Plus siga viva.
     - geminiweb/nano-banana-web
-  embeddings:
-    # Sólo local: CLIProxyAPI no expone `/v1/embeddings` (comprobado contra la
-    # instancia, devuelve vacío). Y es donde más sentido tiene: para un RAG se
-    # calculan por millares, no cuestan cuota y no salen de la máquina.
-    #
-    # El orden sale de medir, con "el gato duerme en el sofá" / "the cat sleeps
-    # on the sofa" / "la bolsa subió 3% ayer". Similitud coseno del par que
-    # debería parecerse, contra el que no:
-    #
-    #   bge-m3               0.849 vs 0.294   correcto, 1024 dims
-    #   qwen3-embedding:0.6b 0.796 vs 0.266   correcto, 1024 dims
-    #   nomic-embed-text     0.355 vs 0.601   INVERTIDO
-    #
-    # nomic-embed-text es monolingüe inglés y espera prefijos de tarea
-    # (`search_document:`, `search_query:`); sin ellos y con español da un
-    # resultado que parece funcionar y no funciona. Queda fuera de la cadena.
-    - ollama/bge-m3
-    - ollama/qwen3-embedding:0.6b
+  # Sin ruta `embeddings`: era sólo Ollama local, que salió el 2026-11-13.
+  # CLIProxyAPI no expone embeddings, así que `/v1/embeddings` no tiene modelos.
   # Evaluación: estado + preguntas tipadas → probabilidades, sin texto
   # (`POST /v1/evaluate`, `POST /typesafe/v1/systemone`). Jev de TypeSafe AI
   # por dos agregadores: si uno falla, se queda sin saldo o su key deja de
