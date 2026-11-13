@@ -150,6 +150,28 @@ routes:
     - typesafe-api/jev-latest
     - openrouter/typesafe/jev-1.13
 
+# Nombre retirado → sucesor vivo. Para clientes que piden un modelo por nombre
+# y siguen con un id que el upstream dejó de publicar: sin esto, esa petición
+# fallaba con `unknown provider` aunque la cadena tuviera modelos sanos.
+#
+# Aunque falte un alias, la petición ya no cae: un modelo desconocido se
+# clasifica `no_credential` y salta a la cadena de la ruta. El alias sirve para
+# que responda el EQUIVALENTE y no la cabeza de la cadena (que puede ser de otra
+# familia). La alarma de deriva del prober avisa los que vayan muriendo.
+aliases:
+  # Codex retiró la serie 5.4/5.5 (2026-11). `gpt-5.6-sol` es el Codex de las
+  # cadenas, medido 12/12 en el eval de structured.
+  gpt-5.4-mini: gpt-5.6-sol
+  gpt-5.5: gpt-5.6-sol
+  # Codex lo listaba y la cuenta lo rechaza: "not supported when using Codex
+  # with a ChatGPT account".
+  gpt-6-chat-thinking: gpt-6-sol
+  gemini-3.7-flash-high: gemini-3.8-flash-high
+  # Los Claude 4.6 sólo los servía la cuenta de antigravity que Google suspendió
+  # por ToS (2026-11-13). La otra cuenta tiene la serie 5.5.
+  claude-sonnet-4-6: claude-sonnet-5-5-high
+  claude-opus-4-6-thinking: claude-opus-5-5-high
+
 # Qué fallos justifican probar otro modelo.
 #
 # Deliberadamente NO está `invalid_request`: si la petición está mal formada,

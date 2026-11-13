@@ -59,6 +59,9 @@ def _curated_ids() -> set[str]:
         for model in chain
     }
     curados |= {model for policy in tiers.policies.values() for model in policy.order}
+    # El destino de un alias también es curado: si muere, el alias manda al
+    # cliente a otro id muerto y la red de la cadena es lo único que lo salva.
+    curados |= set(table.aliases.values())
     return curados
 
 

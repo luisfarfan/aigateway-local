@@ -430,3 +430,73 @@ async def test_sin_alcance_declarado_se_apaga_el_modelo_entero():
 
     assert breaker.aperturas == [("modelo-a", 600, None)]
     assert "modelo-a" in breaker.abiertos
+
+
+# ─── Modelos retirados upstream ──────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("status", "payload"),
+    [
+        # Forma real de CLIProxyAPI cuando ninguna cuenta lista el id (2026-11-13).
+        (400, {"error": {"message": "unknown provider for model gpt-5.4-mini"}}),
+        # Codex con cuenta ChatGPT: el motivo viene en `code`, no en el mensaje.
+        (
+            400,
+            {
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "model_not_found",
+                    "message": "The 'gpt-6-chat-thinking' model is not supported when "
+                    "using Codex with a ChatGPT account.",
+                }
+            },
+        ),
+    ],
+)
+def test_modelo_retirado_es_no_credential_y_no_invalid_request(status, payload):
+    """Un id que el upstream ya no publica no es una petición mal formada: otro
+    modelo la responde. Como `invalid_request`, la petición caía entera."""
+    from src.modules.providers.cliproxy.errors import classify
+
+    exc = classify(status, payload, path="/v1/responses")
+    assert isinstance(exc, CliproxyNoCredentialError)
+    assert routing_errors.kind_of(exc) == "no_credential"
+
+
+def test_un_400_de_verdad_sigue_siendo_invalid_request():
+    from src.modules.providers.cliproxy.errors import classify
+
+    exc = classify(400, {"error": {"message": "messages: field required"}}, path="/v1/x")
+    assert isinstance(exc, CliproxyRequestError)
+
+
+def test_alias_cambia_el_pedido_por_su_sucesor():
+    table = RoutingTable(routes={"chat": ["modelo-a", "modelo-b"]}, aliases={"viejo": "modelo-b"})
+    assert table.candidates("chat", "viejo") == ["modelo-b", "modelo-a"]
+    # Sin alias, el pedido se respeta tal cual.
+    assert table.candidates("chat", "modelo-a") == ["modelo-a", "modelo-b"]
+
+
+@pytest.mark.asyncio
+async def test_modelo_pedido_retirado_cae_a_la_cadena():
+    from src.modules.providers.cliproxy.errors import classify
+
+    retirado = classify(
+        400, {"error": {"message": "unknown provider for model viejo"}}, path="/v1/responses"
+    )
+    call = caller({"viejo": retirado})
+    result = await run_with_fallback(
+        call, route="chat", table=TABLE, breaker=FakeBreaker(), requested_model="viejo"
+    )
+    assert result.model == "modelo-a"
+
+
+def test_los_alias_reales_apuntan_a_modelos_de_alguna_cadena_o_tier():
+    """Un alias a un id que nadie cura no lo vigila la alarma de deriva: que al
+    menos no apunte a otro alias."""
+    load_routing.cache_clear()
+    table = load_routing()
+    assert table.aliases, "routing.yaml perdió la sección aliases"
+    for viejo, nuevo in table.aliases.items():
+        assert nuevo not in table.aliases, f"{viejo} → {nuevo} encadena alias"

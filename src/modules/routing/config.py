@@ -44,6 +44,11 @@ class RoutingTable:
     fallback_on: frozenset[str] = frozenset(_FALLBACK_ON)
     breaker: BreakerPolicy = field(default_factory=BreakerPolicy)
     watchdog_skip_routes: frozenset[str] = frozenset()
+    # Nombre retirado → sucesor vivo. Un cliente que sigue pidiendo un id que el
+    # upstream dejó de publicar recibe al sucesor en vez de un fallo, y el modelo
+    # que respondió viaja en la respuesta como siempre. Se resuelve un salto, no
+    # en cadena: un alias que apunta a otro alias es un error de config.
+    aliases: dict[str, str] = field(default_factory=dict)
     # Cuando el cliente pide `X-Proxima-No-Fallback`: la cadena se recorta a un
     # solo candidato. Así, si ese modelo tiene el circuito abierto o falla, la
     # petición falla — en vez de degradar a un modelo más débil. Es la única
@@ -88,6 +93,7 @@ class RoutingTable:
         """
         chain = list(self.routes.get(route, ()))
         if requested:
+            requested = self.resolve_alias(requested)
             chain = [requested, *[m for m in chain if m != requested]]
 
         seen: set[str] = set()
@@ -97,6 +103,13 @@ class RoutingTable:
                 seen.add(model)
                 ordered.append(model)
         return ordered[:1] if self.single_candidate else ordered
+
+    def resolve_alias(self, model: str) -> str:
+        target = self.aliases.get(model)
+        if target is None:
+            return model
+        log.info("routing.alias", requested=model, resolved=target)
+        return target
 
     def should_fallback(self, error_kind: str) -> bool:
         return error_kind in self.fallback_on
@@ -117,6 +130,7 @@ def load_routing(path: str | None = None) -> RoutingTable:
         routes={k: list(v or []) for k, v in (raw.get("routes") or {}).items()},
         fallback_on=frozenset(raw.get("fallback_on") or _FALLBACK_ON),
         watchdog_skip_routes=frozenset((raw.get("watchdog") or {}).get("skip_routes") or ()),
+        aliases={str(k): str(v) for k, v in (raw.get("aliases") or {}).items()},
         breaker=BreakerPolicy(
             window_s=int(breaker_raw.get("window_s", 60)),
             failure_threshold=int(breaker_raw.get("failure_threshold", 5)),

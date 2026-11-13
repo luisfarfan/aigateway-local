@@ -77,7 +77,20 @@ class CliproxyRequestError(CliproxyError):
 _RETRYABLE_STATUS = frozenset({401, 403, 408, 409, 429, 500, 502, 503, 504})
 
 # Marcadores dentro del cuerpo del error, más precisos que el status.
-_NO_CREDENTIAL_MARKERS = ("auth_not_found", "no auth available")
+#
+# Un modelo que el upstream ya no publica también cae acá. CLIProxyAPI responde
+# 400 `unknown provider for model X` cuando ninguna cuenta lo lista (pasó con
+# `gpt-5.4-mini` al retirarlo Codex), y OpenAI `model_not_found` cuando la
+# cuenta no lo cubre. Es el mismo caso que `auth_not_found` —nada de lo cargado
+# sirve ese id— y no una petición mal formada: el siguiente modelo de la cadena
+# sí puede responder. Como `invalid_request` no hace fallback, clasificarlo así
+# dejaba caer la petición por un nombre viejo.
+_NO_CREDENTIAL_MARKERS = (
+    "auth_not_found",
+    "no auth available",
+    "unknown provider for model",
+    "model_not_found",
+)
 _RETRYABLE_MARKERS = (
     "auth_unavailable",
     "cooling down",
@@ -102,6 +115,16 @@ def _error_message(payload: Any) -> str:
         return str(error.get("message") or error.get("status") or "")
     if isinstance(error, str):
         return error
+    return ""
+
+
+def _error_code(payload: Any) -> str:
+    """`error.code` del cuerpo, si viene como texto."""
+    if not isinstance(payload, dict):
+        return ""
+    error = payload.get("error")
+    if isinstance(error, dict) and isinstance(error.get("code"), str):
+        return error["code"]
     return ""
 
 
@@ -174,7 +197,8 @@ def classify(status_code: int, payload: Any, *, path: str) -> CliproxyError:
     para siempre un modelo que ninguna credencial cubre.
     """
     message = _error_message(payload)
-    lowered = message.lower()
+    # El `code` también: OpenAI pone `model_not_found` ahí y no en el mensaje.
+    lowered = f"{message} {_error_code(payload)}".lower()
     detail = f"{path} → {status_code}" + (f": {message}" if message else "")
     body = payload if isinstance(payload, dict) else {"raw": payload}
     retry_after = parse_retry_after(payload)

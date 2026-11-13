@@ -929,8 +929,8 @@ def test_no_fallback_recorta_la_cadena_a_un_candidato():
 
     table = load_routing()
     nf = replace(table, single_candidate=True)
-    assert nf.candidates("chat", "claude-sonnet-4-6") == ["claude-sonnet-4-6"]
-    assert len(table.candidates("chat", "claude-sonnet-4-6")) > 1
+    assert nf.candidates("chat", "claude-sonnet-5-5-high") == ["claude-sonnet-5-5-high"]
+    assert len(table.candidates("chat", "claude-sonnet-5-5-high")) > 1
 
 
 # ─── Tiers (routing por intención) ────────────────────────────────────────────
