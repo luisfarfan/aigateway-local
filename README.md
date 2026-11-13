@@ -700,11 +700,12 @@ son dos puertas.
 POST /v1/chat/completions     chat, búsqueda web, visión y salida estructurada
 POST /v1/images/generations   generación de imagen (desde texto)
 POST /v1/images/edits         edición de imagen (desde una foto, image-to-image)
-POST /v1/embeddings           vectores para búsqueda semántica y RAG
+POST /v1/embeddings           vectores para búsqueda semántica y RAG (apagado: sin modelos)
 POST /v1/evaluate             evaluación: estado + preguntas tipadas → probabilidades (Jev)
 POST /typesafe/v1/systemone   lo mismo, con la API de TypeSafe (para su SDK oficial)
 GET  /v1/models               inventario (cloud + local + tiers)
 GET  /v1/capabilities         qué sabe hacer cada modelo + a qué resuelve cada tier
+GET  /admin/*                 cuentas, cuota, prioridad, modelos, tiers (ver «Cuentas»)
 ```
 
 ### `X-Proxima-Project` es obligatoria
@@ -1451,6 +1452,10 @@ nativa de búsqueda de Gemini no acepta funciones y las perdería en silencio.
 
 ### Embeddings
 
+> **Apagado desde el 2026-11-13:** la ruta sólo tenía modelos de Ollama, que salió del
+> gateway. `POST /v1/embeddings` responde error hasta que haya un modelo de embeddings
+> en `routes.embeddings`. Lo de abajo describe cómo funcionaba.
+
 ```bash
 curl -X POST http://192.168.1.12:8000/v1/embeddings \
   -H "Authorization: Bearer $CLAVE" -H "Content-Type: application/json" \
@@ -1578,6 +1583,9 @@ por eso está apagado.
 un cliente con timeout de 1-2 s va a cortar llamadas que habrían respondido.
 
 ### Modelos locales
+
+> **Apagado desde el 2026-11-13** (`ENABLE_BACKEND_OLLAMA=false`): no está en ninguna
+> cadena. El backend sigue en el código por si vuelve.
 
 Prefijo `ollama/`:
 
@@ -1743,7 +1751,6 @@ routes:
     - claude-sonnet-5-5-high
     - anthropic/claude-sonnet-5-5  # Claude oficial por key directa (de pago)
     - groq/gpt-oss-120b      # gratis por API oficial; no depende de cuentas OAuth
-    - ollama/qwen2.5:7b      # último recurso: GPU local, sin cuota ni internet
   websearch:
     - gemini-3-flash         # primero por las FUENTES: devuelve grounding consistente
     - gpt-5.6-sol
@@ -1752,19 +1759,32 @@ routes:
     - gpt-5.6-sol
     - groq/gpt-oss-120b
     - mistral/ministral-14b  # extrae y clasifica bien; falla en aritmética
-    - ollama/qwen2.5:7b
   image:
     - gemini-3.1-flash-image
     - geminiweb/nano-banana-web
     - gpt-image-2
-  embeddings:
-    - ollama/bge-m3            # sólo local: CLIProxyAPI no expone embeddings
-    - ollama/qwen3-embedding:0.6b
   evaluate:                    # ver «Evaluación (Jev)»
     - cloudflare/clef
     - typesafe-api/jev-latest
     - openrouter/typesafe/jev-1.13
+
+aliases:                       # nombre retirado → sucesor vivo
+  gpt-5.4-mini: gpt-5.6-sol
+  claude-sonnet-4-6: claude-sonnet-5-5-high
+  # ...
 ```
+
+Ollama salió de todas las cadenas el 2026-11-13 (no se usa) y con él la ruta
+`embeddings`: CLIProxyAPI no expone embeddings, así que `POST /v1/embeddings` hoy
+no tiene modelos.
+
+**Un modelo retirado no tira la petición.** Cuando un upstream deja de publicar un id,
+CLIProxyAPI responde `unknown provider for model X` (u OpenAI `model_not_found`). Eso
+se clasifica `no_credential` —ninguna cuenta lo sirve— y no `invalid_request`, así que
+la petición salta a la cadena de la ruta en vez de fallar. Para que responda el
+**equivalente** y no la cabeza de la cadena, `aliases` en `routing.yaml` manda el nombre
+viejo a su sucesor (`gpt-5.4-mini` → `gpt-5.6-sol`). La alarma de deriva del prober
+vigila también los destinos de los alias.
 
 #### Cuentas: orden de uso, cuota y modelos (`/admin`)
 
@@ -2322,7 +2342,8 @@ prober; una lista fija se pudriría.
 
 **Preserva capacidad en el fallback** — que es el problema que motivó todo esto. Si
 pides `smart` y el primero (opus) tiene el circuito abierto, cae al **siguiente
-smart** (gpt-5.5), no a un modelo rápido y débil. Verificado:
+smart** (hoy `gpt-5.6-sol`), no a un modelo rápido y débil. Verificado (con los ids
+de entonces, ya retirados):
 
 ```
 model=smart, opus caído → respondió gpt-5.5, fell_back_from=claude-opus-4-6-thinking
@@ -2424,7 +2445,7 @@ GET /v1/capabilities  # qué sabe hacer cada modelo + a qué resuelve cada tier 
       "capabilities": ["chat", "tools", "vision", "websearch", "image"]}
   },
   "tiers": {
-    "smart": {"chat": ["claude-opus-4-6-thinking", "gpt-5.5", ...], "unclassified": []}
+    "smart": {"chat": ["claude-opus-5-5-high", "gpt-5.6-sol", ...], "unclassified": []}
   }
 }
 ```
