@@ -1766,6 +1766,33 @@ routes:
     - openrouter/typesafe/jev-1.13
 ```
 
+#### Cuentas: orden de uso, cuota y modelos (`/admin`)
+
+Las cuentas OAuth de CLIProxyAPI (Codex, Antigravity...) se gastan en el orden de
+`config/accounts.yaml`, **estricto por cuenta**: una petición sin modelo prueba todo lo
+que sirve la primera cuenta, después la segunda, y así. Cada cadena de arriba se reparte
+en `cuenta/modelo` (`laida/gpt-5.6-sol`), el prefijo con el que CLIProxyAPI fija la
+credencial. Un modelo pedido por nombre va primero, por las cuentas que lo tienen; un
+tier conserva su orden de modelos. Necesita `CLIPROXY_MANAGEMENT_KEY` en `.env`; sin ella
+todo funciona como antes, sin orden de cuentas.
+
+Se maneja con `scripts/proxima_admin.py` (sólo biblioteca estándar: se copia a la Mac y
+corre con su `python3`) o directo contra `/admin/*` con cualquier key de `API_KEYS`:
+
+```bash
+export PROXIMA_URL=http://192.168.1.12:8000 PROXIMA_KEY=<key>
+python3 proxima_admin.py accounts                      # cuentas en orden de uso
+python3 proxima_admin.py usage                         # cuota en vivo (% y reinicio)
+python3 proxima_admin.py priority laida ag-lucho lucho # cambiar el orden
+python3 proxima_admin.py disable lucho                 # / enable
+python3 proxima_admin.py model-off gpt-6-luna --account lucho   # sin --account: todo el gateway
+python3 proxima_admin.py tiers                         # cheap / fast / smart resueltos
+python3 proxima_admin.py routes                        # cadena efectiva de cada ruta
+```
+
+Una credencial nueva en CLIProxyAPI entra sola al final de la prioridad, con un nombre
+sugerido (`codex-ana`); `rename` lo cambia.
+
 #### Proveedores gratis por API oficial (Groq, Mistral)
 
 Cargados en CLIProxyAPI como `openai-compatibility` (en `docker/cliproxy/config.yaml`,

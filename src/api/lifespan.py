@@ -291,6 +291,32 @@ async def lifespan(app: FastAPI):
         )
         log.info("watchdog_started", interval_s=settings.watchdog_interval_s)
 
+    # Cuentas de CLIProxyAPI: prioridad, estado y cuota (`/admin/accounts`). El
+    # primer refresco es best-effort: si CLIProxyAPI no contesta, el gateway
+    # arranca igual y el routing no reparte por cuenta hasta el próximo.
+    accounts_registry = None
+    accounts_task = None
+    if settings.enable_provider_cliproxy and settings.cliproxy_management_key:
+        import asyncio
+
+        from src.modules.accounts import registry as accounts_mod
+        from src.modules.accounts.management import ManagementClient
+
+        accounts_registry = accounts_mod.AccountRegistry(
+            ManagementClient(
+                base_url=settings.cliproxy_base_url, key=settings.cliproxy_management_key
+            )
+        )
+        try:
+            snap = await accounts_registry.refresh()
+            log.info("accounts_ready", accounts=sorted(snap.accounts))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("accounts_initial_refresh_failed", error=str(exc))
+        accounts_mod.install(accounts_registry)
+        accounts_task = asyncio.create_task(
+            accounts_registry.run_forever(settings.accounts_refresh_interval_s)
+        )
+
     # Evaluación. Independiente de CLIProxyAPI: Jev no pasa por ahí, así que el
     # plano de evaluación funciona aunque el de chat esté apagado.
     from src.modules.evaluation.registry import EvaluatorRegistry
@@ -370,6 +396,7 @@ async def lifespan(app: FastAPI):
     app.state.cliproxy_client = cliproxy_client
     app.state.backends = backends
     app.state.evaluators = evaluators
+    app.state.accounts = accounts_registry
 
     log.info("gateway_started", host=settings.api_host, port=settings.api_port)
 
@@ -379,6 +406,13 @@ async def lifespan(app: FastAPI):
     log.info("gateway_stopping")
     if watchdog_task is not None:
         watchdog_task.cancel()
+    if accounts_task is not None:
+        accounts_task.cancel()
+    if accounts_registry is not None:
+        from src.modules.accounts import registry as accounts_mod
+
+        accounts_mod.install(None)
+        await accounts_registry.client.aclose()
     if gemini_web_monitor_task is not None:
         gemini_web_monitor_task.cancel()
     if gemini_web_backend is not None:

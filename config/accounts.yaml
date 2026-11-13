@@ -1,0 +1,28 @@
+# Cuentas OAuth de CLIProxyAPI y en qué orden se gastan.
+#
+# Lo edita la API (`/admin/...`) y el CLI (`scripts/proxima_admin.py`); se puede
+# editar a mano, pero un cambio por la API reescribe el archivo.
+#
+# `priority` es ESTRICTO por cuenta: para una petición sin modelo, se prueba
+# todo lo que puede servir la primera cuenta, después la segunda, y así. Un
+# modelo pedido por nombre va primero igual, por las cuentas que lo tienen y en
+# este orden. Un tier (`cheap`, `smart`...) conserva su orden de modelos y sólo
+# reparte cada modelo entre cuentas.
+#
+# Cada cuenta lleva como prefijo en CLIProxyAPI su nombre de acá (`laida/gpt-6-sol`),
+# que es como el gateway la fija. Los pedidos sin prefijo siguen funcionando.
+version: 1
+priority:
+- laida
+- ag-lucho
+- lucho
+- ag-luis
+- meta
+accounts:
+  laida: codex-457f6ed3-laidaalvaro1@gmail.com-plus.json
+  ag-lucho: antigravity-lucho.farfan9@gmail.com.json
+  lucho: codex-2a088345-lucho.farfan9@gmail.com-free.json
+  ag-luis: antigravity-luisfarfan.dev@gmail.com.json
+  meta: meta-b3efb10568aa86ac.json
+disabled_models: []
+excluded_models: {}

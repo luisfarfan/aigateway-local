@@ -90,6 +90,30 @@ class ModelCatalog:
         return list(self._owners)
 
 
+def dedupe_account_twins(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Saca `cuenta/modelo` cuando `modelo` también está y es del mismo dueño.
+
+    Con prefijo por cuenta, CLIProxyAPI lista cada modelo dos veces
+    (`gpt-6-sol` y `laida/gpt-6-sol`). Para `/v1/models` y para el prober es el
+    mismo modelo. Se mira el dueño y no el prefijo a secas porque `groq/…` y
+    `mistral/…` también llevan barra y son modelos propios.
+    """
+    owners = {
+        m.get("id"): m.get("owned_by")
+        for m in models
+        if isinstance(m, dict) and "/" not in str(m.get("id", ""))
+    }
+    out = []
+    for m in models:
+        mid = str(m.get("id", "")) if isinstance(m, dict) else ""
+        if "/" in mid:
+            base = mid.split("/", 1)[1]
+            if base in owners and owners[base] == m.get("owned_by"):
+                continue
+        out.append(m)
+    return out
+
+
 class CliproxyClient:
     """Cliente asíncrono. Una instancia por proceso; reutiliza conexiones."""
 
@@ -144,8 +168,11 @@ class CliproxyClient:
     async def models(self, *, force: bool = False) -> list[dict[str, Any]]:
         """`GET /v1/models`, con el catálogo refrescado de paso."""
         payload = await self._request("GET", "/v1/models")
-        self._catalog.update(payload.get("data") or [], now=time.monotonic())
-        return payload.get("data") or []
+        data = payload.get("data") or []
+        # El catálogo conoce todo, prefijos de cuenta incluidos, para que
+        # `family_of("laida/gpt-6-sol")` encuentre su dueño.
+        self._catalog.update(data, now=time.monotonic())
+        return dedupe_account_twins(data)
 
     async def family_of(self, model: str) -> Family:
         """Familia del modelo: catálogo primero, prefijo como respaldo."""

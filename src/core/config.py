@@ -142,6 +142,13 @@ class Settings(BaseSettings):
     # y el cliente normaliza si igual viene puesto.
     cliproxy_base_url: str = "http://localhost:8417"
     cliproxy_api_key: str = ""
+    # Clave de la API de gestión (`remote-management.secret-key` de su config).
+    # Con ella el gateway lista las cuentas, les pone prefijo, las activa o
+    # desactiva y lee su cuota. Sin ella `/admin/accounts` no tiene de dónde leer
+    # y el routing no reordena por cuenta: todo sigue funcionando como antes.
+    cliproxy_management_key: str = ""
+    # Cada cuánto se relee qué modelos sirve cada cuenta.
+    accounts_refresh_interval_s: float = 60.0
     cliproxy_timeout_s: float = 120.0
     # La imagen tarda mucho más que el chat: medido, entre 30 s y 148 s para la
     # misma petición según la carga de arriba. Un timeout único cancelaría a

@@ -371,10 +371,27 @@ def _candidates(request: Request, table: RoutingTable, route: str, model: str | 
         chain = tiers.resolve(model, route=route)
         if chain:
             single = bool(request.headers.get("X-Proxima-No-Fallback"))
-            return chain[:1] if single else chain
+            chain = chain[:1] if single else chain
+            # Un tier ya es un orden elegido (costo, latencia, calidad): las
+            # cuentas sólo se reparten cada modelo, no lo reordenan.
+            return _by_account(chain, pinned=len(chain))
         log.info("tier.empty_fallback", tier=model, route=route)
-        return table.candidates(route)
-    return table.candidates(route, _requested_model(request, table, route, model))
+        return _by_account(table.candidates(route), pinned=0)
+    chain = table.candidates(route, _requested_model(request, table, route, model))
+    # Un modelo pedido por nombre va primero; el resto, estricto por cuenta.
+    return _by_account(chain, pinned=1 if model else 0)
+
+
+def _by_account(chain: list[str], *, pinned: int) -> list[str]:
+    """Reparte la cadena entre las cuentas de CLIProxyAPI según `accounts.yaml`.
+
+    Sin snapshot de cuentas (gestión sin configurar o caída) la cadena queda
+    igual: se pierde el orden de cuentas, no el servicio.
+    """
+    from src.modules.accounts.config import load_accounts
+    from src.modules.accounts.registry import current_snapshot, expand
+
+    return expand(chain, current_snapshot(), load_accounts(), pinned=pinned)
 
 
 def _requested_model(

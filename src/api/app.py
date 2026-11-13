@@ -72,6 +72,11 @@ def create_app() -> FastAPI:
 
     app.include_router(anthropic_native_router)
 
+    # Administración: cuentas de CLIProxyAPI, modelos, tiers, cadenas.
+    from src.api.admin.router import router as admin_router
+
+    app.include_router(admin_router)
+
     # ── Static Metrics/Files ──────────────────────────────────────────────────
     app.mount("/static", StaticFiles(directory="src/api/static"), name="static")
 
