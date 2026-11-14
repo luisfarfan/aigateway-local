@@ -27,7 +27,7 @@ services:
     container_name: agl_redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"   # sólo esta máquina: Redis no tiene clave
     volumes:
       - redis_data:/data
     # appendonly: durable queue survival across restarts

@@ -40,6 +40,11 @@ def create_app() -> FastAPI:
     # Prometheus metrics — exposes /metrics
     Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
+    # /metrics, /status and /providers: open to loopback, a key for the network
+    from src.api.telemetry_guard import register_telemetry_guard
+
+    register_telemetry_guard(app)
+
     # ── Routers ───────────────────────────────────────────────────────────────
     from src.modules.jobs.router import router as jobs_router
     from src.modules.events.router import router as events_router
