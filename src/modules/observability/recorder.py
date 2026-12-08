@@ -207,6 +207,11 @@ def _captura_contenido(project: str) -> bool:
         return False
     if not settings.trace_content_enabled:
         return False
+    # Sin Langfuse local no hay dónde guardar contenido: ni se arma.
+    if not tracing.langfuse_receives_content(
+        getattr(settings, "ai_traces_destination", "langfuse")
+    ):
+        return False
     permitidos = {p.strip() for p in settings.trace_content_projects.split(",") if p.strip()}
     return not permitidos or project in permitidos
 

@@ -185,6 +185,20 @@ class Settings(BaseSettings):
     trace_content_projects: str = ""
     # Tope por campo. Un turno de agente ronda los 40K caracteres.
     trace_content_max_chars: int = 50_000
+    # Destino de las trazas: `langfuse` (hoy, por defecto), `posthog` o `both`
+    # (doble envío durante la transición). Todo destino que no sea el Langfuse
+    # local pasa por una lista de atributos permitidos: sin prompts ni respuestas.
+    ai_traces_destination: str = "langfuse"
+    # Token de proyecto de PostHog (phc_...). Sin él, el destino se omite.
+    posthog_project_token: str = ""
+    # OTLP/HTTP de LLM analytics (US). Es el endpoint de trazas completo, sin /v1/traces.
+    posthog_ai_otlp_endpoint: str = "https://us.i.posthog.com/i/v0/ai/otel"
+    # Opcional. Atributo de recurso `posthog.distinct_id` (todo el proceso). Vacío =
+    # eventos anónimos; no se inventa una persona.
+    posthog_ai_distinct_id: str = ""
+    # Interruptor duro: en destinos no locales, sólo salen atributos de la lista
+    # permitida. Apagarlo es decisión del dueño y sigue quitando credenciales.
+    trace_export_strip_content: bool = True
     # Escribir el histórico en Postgres. Se apaga en tests y en cualquier
     # despliegue sin base; la petición se sirve igual.
     llm_history_enabled: bool = True

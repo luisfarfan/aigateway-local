@@ -137,6 +137,11 @@ async def lifespan(app: FastAPI):
         public_key=settings.langfuse_public_key,
         secret_key=settings.langfuse_secret_key,
         environment=settings.environment,
+        destination=settings.ai_traces_destination,
+        posthog_token=settings.posthog_project_token,
+        posthog_endpoint=settings.posthog_ai_otlp_endpoint,
+        posthog_distinct_id=settings.posthog_ai_distinct_id,
+        strip_content=settings.trace_export_strip_content,
     )
 
     # Base de datos. Dos vías, y NUNCA las dos a la vez.
