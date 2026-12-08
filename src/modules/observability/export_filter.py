@@ -107,13 +107,41 @@ def _known_models() -> frozenset[str]:
         return frozenset()
 
 
-def _known_model(value: str) -> bool:
+# Backend prefixes the gateway itself routes through (`backends/registry.py`,
+# `evaluation/registry.py`, `config/routing.yaml`, `billing.api_key_prefixes`).
+_BACKENDS = frozenset(
+    {
+        "paid",
+        "anthropic",
+        "ollama",
+        "geminiweb",
+        "vercel",
+        "openrouter",
+        "cloudflare",
+        "groq",
+        "mistral",
+        "typesafe-api",
+    }
+)
+_DATE_SUFFIX = re.compile(r"(?:-\d{4}-\d{2}-\d{2}|-\d{8})$")
+
+
+def _canonical_model(value: str) -> str | None:
+    """The catalog's own id for `value`, or None. Never returns received text.
+
+    Accepted: `model`, `model-<date>`, `backend/model`, `backend/model-<date>` where
+    `backend` is a known gateway backend and `model` is in the catalog. The date is
+    dropped from the result; the result is built only from catalog and backend names.
+    """
     catalog = _known_models()
-    stripped = value.split("/", 1)[1] if "/" in value else value
-    if value in catalog or stripped in catalog:
-        return True
-    # Dated snapshots (`gpt-5.4-mini-2026-03-17`) of a cataloged model.
-    return any(stripped.startswith(f"{m}-") for m in catalog)
+    base = _DATE_SUFFIX.sub("", value, count=1)
+    if base in catalog:
+        return next(m for m in catalog if m == base)
+    if "/" in base:
+        backend, rest = base.split("/", 1)
+        if backend in _BACKENDS and rest in catalog:
+            return f"{next(b for b in _BACKENDS if b == backend)}/{next(m for m in catalog if m == rest)}"
+    return None
 
 
 def _closed_value(key: str, value: Any) -> Any | None:
@@ -122,7 +150,7 @@ def _closed_value(key: str, value: Any) -> Any | None:
         return None
     if key == "proxima.project":
         return value if _ident_ok(value) and value in _known_projects() else OTHER
-    return value if _known_model(value) else OTHER
+    return _canonical_model(value) or OTHER
 
 
 def _safe_value(value: Any) -> Any | None:

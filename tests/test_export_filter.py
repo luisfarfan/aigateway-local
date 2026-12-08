@@ -313,6 +313,33 @@ def test_known_project_and_model_export_and_unknown_become_other():
     )
     assert out["proxima.project"] == "proxima-api"
     assert out["gen_ai.request.model"] == "gemini-3-flash"
-    assert out["gen_ai.response.model"] == "gpt-5.4-mini-2026-03-17"
+    assert out["gen_ai.response.model"] == "gpt-5.4-mini"
     out = _export(proxima__project="tienda-fotos", gen_ai__request__model="mi-modelo")
     assert out["proxima.project"] == "other" and out["gen_ai.request.model"] == "other"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "claude-fable-5-juan.perez@gmail.com",
+        "juan.perez@gmail.com/claude-fable-5",
+        "claude-fable-5-Zapatilla Nike",
+        "unknown/claude-fable-5",
+        "claude-fable-5-2026-13",
+    ],
+)
+def test_model_with_a_catalog_prefix_but_foreign_text_is_other(monkeypatch, value):
+    monkeypatch.setattr(export_filter, "_known_models", lambda: frozenset({"claude-fable-5"}))
+    out = _export(gen_ai__request__model=value, gen_ai__response__model=value)
+    assert out == {"gen_ai.request.model": "other", "gen_ai.response.model": "other"}
+
+
+def test_legitimate_dated_and_backend_models_export_the_canonical_id(monkeypatch):
+    monkeypatch.setattr(export_filter, "_known_models", lambda: frozenset({"claude-fable-5"}))
+    for received, canonical in [
+        ("claude-fable-5-2026-03-17", "claude-fable-5"),
+        ("claude-fable-5-20260317", "claude-fable-5"),
+        ("anthropic/claude-fable-5", "anthropic/claude-fable-5"),
+        ("paid/claude-fable-5-2026-03-17", "paid/claude-fable-5"),
+    ]:
+        assert _export(gen_ai__response__model=received)["gen_ai.response.model"] == canonical
