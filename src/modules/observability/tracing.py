@@ -129,7 +129,6 @@ def configure_tracing(
     destination: str = "langfuse",
     posthog_token: str = "",
     posthog_endpoint: str = POSTHOG_AI_OTLP_ENDPOINT,
-    posthog_distinct_id: str = "",
     strip_content: bool = True,
 ) -> None:
     """Instala el proveedor de trazas. Idempotente.
@@ -142,11 +141,11 @@ def configure_tracing(
     if _configured:
         return
 
-    resource_attrs = {"service.name": service_name, "deployment.environment": environment}
-    if posthog_distinct_id:
-        # Optional and process-wide; without it PostHog events stay anonymous.
-        resource_attrs["posthog.distinct_id"] = posthog_distinct_id
-    resource = Resource.create(resource_attrs)
+    # No `posthog.distinct_id`: a fixed id would be one person for the whole
+    # gateway. PostHog events stay anonymous.
+    resource = Resource.create(
+        {"service.name": service_name, "deployment.environment": environment}
+    )
 
     # Si otra librería ya instaló un proveedor del SDK, se reutiliza: intentar
     # reemplazarlo no funciona y deja los spans yéndose a un sitio sin salida.

@@ -193,9 +193,9 @@ class Settings(BaseSettings):
     posthog_project_token: str = ""
     # OTLP/HTTP de LLM analytics (US). Es el endpoint de trazas completo, sin /v1/traces.
     posthog_ai_otlp_endpoint: str = "https://us.i.posthog.com/i/v0/ai/otel"
-    # Opcional. Atributo de recurso `posthog.distinct_id` (todo el proceso). Vacío =
-    # eventos anónimos; no se inventa una persona.
-    posthog_ai_distinct_id: str = ""
+    # Servicios (X-Proxima-Project) que se exportan con su nombre; el resto sale
+    # como `other`. Separados por coma. Vacío = todos como `other`.
+    trace_export_projects: str = ""
     # Interruptor duro: en destinos no locales, sólo salen atributos de la lista
     # permitida. Apagarlo es decisión del dueño y sigue quitando credenciales.
     trace_export_strip_content: bool = True

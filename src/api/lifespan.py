@@ -140,7 +140,6 @@ async def lifespan(app: FastAPI):
         destination=settings.ai_traces_destination,
         posthog_token=settings.posthog_project_token,
         posthog_endpoint=settings.posthog_ai_otlp_endpoint,
-        posthog_distinct_id=settings.posthog_ai_distinct_id,
         strip_content=settings.trace_export_strip_content,
     )
 

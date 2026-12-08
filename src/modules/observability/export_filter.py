@@ -57,6 +57,8 @@ SAFE_ATTRIBUTES: frozenset[str] = frozenset(
     }
 )
 
+_CLOSED = frozenset({"proxima.project", "gen_ai.request.model", "gen_ai.response.model"})
+
 SAFE_EVENTS: Mapping[str, frozenset[str]] = {
     "guard.attempt": frozenset({"attempt", "outcome"}),
 }
@@ -68,17 +70,68 @@ _NEVER = re.compile(
     re.IGNORECASE,
 )
 
-# An identifier-like string: model ids, project names, outcomes, error kinds.
-_IDENT = re.compile(r"^[\w.:/@+\-]{1,128}$")
+# A short ASCII token: outcomes, route names, error kinds. No '@', '/', '+' or
+# non-ASCII, so e-mails, URLs, phone numbers and accented names cannot match.
+_IDENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}$")
+_LONG_DIGITS = re.compile(r"\d{7,}")  # DNI, RUC, phone numbers
+_SECRET_PREFIXES = ("sk-", "phc_", "phx_", "bearer")
+
+OTHER = "other"
+
+
+def _ident_ok(value: str) -> bool:
+    if not _IDENT.match(value) or _LONG_DIGITS.search(value):
+        return False
+    return not value.lower().startswith(_SECRET_PREFIXES)
+
+
+def _known_projects() -> frozenset[str]:
+    """Projects the gateway is configured to attribute (TRACE_EXPORT_PROJECTS)."""
+    try:
+        from src.core.config import get_settings
+
+        raw = get_settings().trace_export_projects
+    except Exception:  # noqa: BLE001 - unknown means nothing is known
+        return frozenset()
+    return frozenset(p.strip() for p in raw.split(",") if p.strip())
+
+
+def _known_models() -> frozenset[str]:
+    """Model ids in the pricing catalog (token, family-less and image tables)."""
+    try:
+        from src.modules.observability.pricing import load_pricing
+
+        table = load_pricing()
+        return frozenset({*table.models, *table.images})
+    except Exception:  # noqa: BLE001
+        return frozenset()
+
+
+def _known_model(value: str) -> bool:
+    catalog = _known_models()
+    stripped = value.split("/", 1)[1] if "/" in value else value
+    if value in catalog or stripped in catalog:
+        return True
+    # Dated snapshots (`gpt-5.4-mini-2026-03-17`) of a cataloged model.
+    return any(stripped.startswith(f"{m}-") for m in catalog)
+
+
+def _closed_value(key: str, value: Any) -> Any | None:
+    """Closed-set attributes: a value outside the set exports as `other`."""
+    if not isinstance(value, str):
+        return None
+    if key == "proxima.project":
+        return value if _ident_ok(value) and value in _known_projects() else OTHER
+    return value if _known_model(value) else OTHER
 
 
 def _safe_value(value: Any) -> Any | None:
     if isinstance(value, bool | int | float):
         return value
     if isinstance(value, str):
-        return value if _IDENT.match(value) else None
+        return value if _ident_ok(value) else None
     if isinstance(value, Sequence) and not isinstance(value, bytes | bytearray):
-        items = [v for v in value if isinstance(v, str) and _IDENT.match(v)]
+        items = [v for v in value if isinstance(v, str) and _ident_ok(v)]
         return tuple(items) if len(items) == len(value) else None
     return None
 
@@ -88,7 +141,7 @@ def _filter_attributes(attrs: Mapping[str, Any] | None) -> dict[str, Any]:
     for key, value in (attrs or {}).items():
         if key not in SAFE_ATTRIBUTES:
             continue
-        safe = _safe_value(value)
+        safe = _closed_value(key, value) if key in _CLOSED else _safe_value(value)
         if safe is not None:
             out[key] = safe
     return out

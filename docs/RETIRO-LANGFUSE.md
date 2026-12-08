@@ -19,15 +19,25 @@ fecha, no se volvieron a medir aquí.
   `both` (doble envío). Con el defecto el comportamiento es el de siempre.
 - Token: `POSTHOG_PROJECT_TOKEN` (el `phc_…` del proyecto). Sin token el destino se omite.
   Otros: `POSTHOG_AI_OTLP_ENDPOINT` (defecto `https://us.i.posthog.com/i/v0/ai/otel`),
-  `POSTHOG_AI_DISTINCT_ID` (opcional; vacío = eventos anónimos).
+  `TRACE_EXPORT_PROJECTS` (servicios que salen con su nombre, separados por coma; el resto
+  sale como `other`, y vacío = todos como `other`). Los eventos son anónimos: no se fija
+  ningún `posthog.distinct_id`, que sería una sola persona para todo el gateway.
 - Todo destino que no sea el Langfuse local pasa por una **lista de atributos permitidos**
   (`src/modules/observability/export_filter.py`): modelo, proveedor, tokens, costo,
-  intentos, caché, ruta y servicio llamador (`proxima.project`). Fuera quedan prompts,
+  intentos, caché, ruta y servicio llamador (`proxima.project`, sólo si está en
+  `TRACE_EXPORT_PROJECTS`). Los modelos salen sólo si están en `pricing.yaml`; si no,
+  `other`. Los textos deben ser tokens ASCII cortos, sin 7 o más dígitos seguidos ni
+  prefijos de clave (`sk-`, `phc_`, `phx_`, `Bearer`). Fuera quedan prompts,
   respuestas, argumentos de herramientas, textos de error, eventos `exception` y la
   descripción del estado. `TRACE_EXPORT_STRIP_CONTENT=true` es el defecto; apagarlo es
   decisión del dueño y aun así se quitan credenciales y cabeceras.
 - Ojo: `proxima.project` es la cabecera `X-Proxima-Project` (el servicio, no el comercio).
   El gateway no recibe el id de negocio, así que PostHog no podrá agrupar por comercio.
+
+- Detección de «local»: `_is_local_endpoint` sólo trata como local `localhost`, loopback,
+  rangos privados y nombres sin punto (servicios del compose). Un host con punto o una
+  dirección Tailscale 100.64/10 cuentan como remotos: un Langfuse alcanzado así también
+  recibe la forma sin contenido (dirección segura, pero sorprende).
 
 ## Dependencias de esa pila (qué NO se puede parar)
 
