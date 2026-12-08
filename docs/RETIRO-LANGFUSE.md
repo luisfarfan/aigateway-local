@@ -68,7 +68,7 @@ más de 48 h, salvo los datasets. Si no quieres perder nada, exporta antes (paso
    `$ai_generation` con modelo, tokens y `proxima.project`; **no** hay `$ai_input` ni
    `$ai_output_choices`. Cuadra el conteo contra Postgres:
    `docker compose exec -T postgres psql -U gateway -d local_ai_gateway -c "select count(*) from llm_requests where created_at > now() - interval '1 day'"`
-   (el nombre de la columna de tiempo no se verificó: ajústalo al esquema).
+   (`created_at` existe en el modelo `LLMRequest`; la consulta no se ejecutó).
 3. Espera los días que quieras de doble envío. Mientras, Langfuse sigue funcionando.
 4. (Opcional) Exportar el histórico de Langfuse. Guárdalo en un directorio privado
    (puede contener prompts de clientes):
