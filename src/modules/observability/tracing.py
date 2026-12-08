@@ -25,23 +25,98 @@ reemplazarlo.
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import re
 from contextlib import contextmanager
 from typing import Any
+from urllib.parse import urlparse
 
 import structlog
 from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter
 from opentelemetry.trace import Span, StatusCode
+
+from src.modules.observability.export_filter import SanitizingSpanExporter
 
 log = structlog.get_logger(__name__)
 
 TRACER_NAME = "aigateway.llm"
 
 _configured = False
+
+
+DESTINATIONS = ("langfuse", "posthog", "both")
+POSTHOG_AI_OTLP_ENDPOINT = "https://us.i.posthog.com/i/v0/ai/otel"
+
+
+def _is_local_endpoint(endpoint: str) -> bool:
+    """Loopback, private-range or single-label (compose service) host."""
+    host = urlparse(endpoint).hostname or ""
+    if host == "localhost" or ("." not in host and ":" not in host):
+        return bool(host)
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private
+
+
+def _otlp_exporter(endpoint: str, headers: dict[str, str]) -> SpanExporter:
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+    return OTLPSpanExporter(endpoint=endpoint, headers=headers)
+
+
+def build_exporters(
+    *,
+    destination: str = "langfuse",
+    endpoint: str = "",
+    public_key: str = "",
+    secret_key: str = "",
+    posthog_token: str = "",
+    posthog_endpoint: str = POSTHOG_AI_OTLP_ENDPOINT,
+    strip_content: bool = True,
+) -> list[tuple[str, SpanExporter]]:
+    """The exporters for the configured destination(s), as (name, exporter).
+
+    `langfuse` (default) is exactly the historical setup: one OTLP exporter with
+    Basic auth, nothing in between. Anything that is not a local Langfuse goes
+    through `SanitizingSpanExporter`. A destination without credentials is skipped.
+    """
+    if destination not in DESTINATIONS:
+        log.warning("tracing.unknown_destination", destination=destination)
+        destination = "langfuse"
+
+    built: list[tuple[str, SpanExporter]] = []
+
+    if destination in ("langfuse", "both"):
+        if endpoint and public_key and secret_key:
+            token = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
+            exporter = _otlp_exporter(endpoint, {"Authorization": f"Basic {token}"})
+            if not _is_local_endpoint(endpoint):
+                exporter = SanitizingSpanExporter(exporter, strip_content=strip_content)
+            built.append(("langfuse", exporter))
+        else:
+            log.info("tracing.local_only", reason="falta endpoint o claves de Langfuse")
+
+    if destination in ("posthog", "both"):
+        if posthog_endpoint and posthog_token:
+            exporter = _otlp_exporter(
+                posthog_endpoint, {"Authorization": f"Bearer {posthog_token}"}
+            )
+            built.append(("posthog", SanitizingSpanExporter(exporter, strip_content=strip_content)))
+        else:
+            log.info("tracing.posthog_skipped", reason="falta POSTHOG_PROJECT_TOKEN")
+
+    return built
+
+
+def langfuse_receives_content(destination: str) -> bool:
+    """Whether prompt/completion attributes have any local sink worth building."""
+    return destination in ("langfuse", "both") or destination not in DESTINATIONS
 
 
 def configure_tracing(
@@ -51,6 +126,10 @@ def configure_tracing(
     public_key: str = "",
     secret_key: str = "",
     environment: str = "development",
+    destination: str = "langfuse",
+    posthog_token: str = "",
+    posthog_endpoint: str = POSTHOG_AI_OTLP_ENDPOINT,
+    strip_content: bool = True,
 ) -> None:
     """Instala el proveedor de trazas. Idempotente.
 
@@ -62,6 +141,8 @@ def configure_tracing(
     if _configured:
         return
 
+    # No `posthog.distinct_id`: a fixed id would be one person for the whole
+    # gateway. PostHog events stay anonymous.
     resource = Resource.create(
         {"service.name": service_name, "deployment.environment": environment}
     )
@@ -74,26 +155,21 @@ def configure_tracing(
     if reused:
         log.info("tracing.reusing_existing_provider")
 
-    if endpoint and public_key and secret_key:
-        try:
-            from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
-                OTLPSpanExporter,
-            )
-
-            token = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
-            provider.add_span_processor(
-                BatchSpanProcessor(
-                    OTLPSpanExporter(
-                        endpoint=endpoint,
-                        headers={"Authorization": f"Basic {token}"},
-                    )
-                )
-            )
-            log.info("tracing.exporter_ready", endpoint=endpoint)
-        except Exception as exc:  # noqa: BLE001
-            log.error("tracing.exporter_failed", endpoint=endpoint, error=str(exc))
-    else:
-        log.info("tracing.local_only", reason="falta endpoint o claves de Langfuse")
+    try:
+        exporters = build_exporters(
+            destination=destination,
+            endpoint=endpoint,
+            public_key=public_key,
+            secret_key=secret_key,
+            posthog_token=posthog_token,
+            posthog_endpoint=posthog_endpoint,
+            strip_content=strip_content,
+        )
+        for name, exporter in exporters:
+            provider.add_span_processor(BatchSpanProcessor(exporter))
+            log.info("tracing.exporter_ready", destination=name)
+    except Exception as exc:  # noqa: BLE001
+        log.error("tracing.exporter_failed", error=type(exc).__name__)
 
     if not reused:
         trace.set_tracer_provider(provider)
